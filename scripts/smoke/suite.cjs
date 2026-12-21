@@ -68,6 +68,29 @@ async function steps(log) {
   assert(fs.existsSync(path.join(bob, 'from-alice.txt')), 'pulled again');
   log.push('undo ok');
 
+  // A binary file changed on both sides: no broken "Merging: …" tab, and the conflict is left for the user to settle.
+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' });
+  const bytes = (repo, n) => fs.writeFileSync(path.join(repo, '.DS_Store'), Buffer.from([0, n, n]));
+  bytes(alice, 1);
+  g(alice, 'add', '-Af');
+  g(alice, 'commit', '-qm', 'Alice adds a binary file');
+  g(alice, 'push', '-q');
+  await vscode.commands.executeCommand('pushpug.pull', bob);
+  bytes(alice, 2);
+  g(alice, 'commit', '-qam', 'Alice changes it');
+  g(alice, 'push', '-q');
+  bytes(bob, 3);
+  await vscode.commands.executeCommand('pushpug.pull', bob);
+  await sleep(800);
+  assert(/^UU \.DS_Store/m.test(g(bob, 'status', '--porcelain')), 'binary file in conflict: ' + g(bob, 'status', '--porcelain'));
+  const merging = vscode.window.tabGroups.all.flatMap((x) => x.tabs.map((t) => t.label)).filter((l) => /DS_Store/.test(l));
+  assert(merging.length === 0, 'no tab opened for the binary file: ' + merging.join(','));
+  g(bob, 'checkout', '-q', '--theirs', '--', '.DS_Store');
+  g(bob, 'add', '.DS_Store');
+  await vscode.commands.executeCommand('pushpug.checkNow');
+  assert(g(bob, 'stash', 'list').trim() === '', 'backup cleaned up once settled');
+  log.push('binary conflict ok');
+
   const storage = path.join(process.env.PUSHPUG_SMOKE_USERDIR, 'User', 'globalStorage', ext.id.toLowerCase());
   const hb = fs.readdirSync(path.join(storage, 'heartbeats'));
   assert(hb.length > 0, 'heartbeat written');
@@ -92,9 +115,9 @@ async function steps(log) {
   await cfg().update('mode', 'batterySaver', G);
   await waitFor(() => cfg().get('checkIntervalSeconds') === 60, 'battery saver preset');
   log.push('modes ok');
-  await sleep(800);
-  const workerCfg = JSON.parse(fs.readFileSync(path.join(storage, 'config.json'), 'utf8'));
-  assert(workerCfg.frequency && workerCfg.frequency.backgroundSeconds === 300, 'config.json has the new background interval: ' + JSON.stringify(workerCfg.frequency));
+  // Written a moment after the last of the preset's values is saved.
+  const workerFrequency = () => JSON.parse(fs.readFileSync(path.join(storage, 'config.json'), 'utf8')).frequency;
+  await waitFor(() => workerFrequency()?.backgroundSeconds === 300, 'config.json has the new background interval');
   log.push('worker config ok');
 
   await vscode.commands.executeCommand('pushpug.openSettings');

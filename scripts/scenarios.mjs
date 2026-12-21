@@ -131,14 +131,18 @@ const views = {
   pulling: { repos: [{ ...behindRepo, phase: 'pulling' }], selected: 0 },
   success: { repos: [repo({ lastResult: { kind: 'ok', pulled: 3, at: Date.now() + 3_600_000 } })], selected: 0 },
   conflictMerge: {
-    repos: [repo({ state: 'conflict', conflict: { kind: 'merge', files: ['src/pages/Login.tsx', 'src/api/client.ts'] } })],
+    repos: [repo({ state: 'conflict', conflict: { kind: 'merge', files: ['src/pages/Login.tsx', 'src/api/client.ts'], pick: [] } })],
     selected: 0,
   },
   conflictAutostash: {
-    repos: [repo({ state: 'conflict', conflict: { kind: 'autostash', files: ['src/pages/Login.tsx'] } })],
+    repos: [repo({ state: 'conflict', conflict: { kind: 'autostash', files: ['src/pages/Login.tsx'], pick: [] } })],
     selected: 0,
   },
-  mergeReady: { repos: [repo({ state: 'conflict', conflict: { kind: 'merge', files: [] } })], selected: 0 },
+  conflictBinary: {
+    repos: [repo({ state: 'conflict', conflict: { kind: 'autostash', files: ['.DS_Store', 'assets/logo.png'], pick: ['.DS_Store', 'assets/logo.png'].map((file) => ({ file, reason: 'binary', choices: [{ side: 'mine', deletes: false }, { side: 'team', deletes: false }] })) } })],
+    selected: 0,
+  },
+  mergeReady: { repos: [repo({ state: 'conflict', conflict: { kind: 'merge', files: [], pick: [] } })], selected: 0 },
   noRepo: { repos: [], selected: 0 },
   checks: { repos: [repo({ recent: withChecks(recent.map((r) => ({ ...r, isNew: false }))) })], selected: 0 },
   undo: { repos: [repo({ undoLeft: 512, recent: withChecks(recent.map((r) => ({ ...r, isNew: false }))) })], selected: 0 },
@@ -188,13 +192,13 @@ const english = (sc) => {
   if (out.view) out.view = JSON.parse(JSON.stringify(out.view));
   return out;
 };
-const README_SHOTS = ['team-upToDate', 'team-behind', 'team-pulling', 'team-success', 'team-undo', 'team-conflictMerge', 'team-conflictAutostash', 'team-mergeReady', 'team-checks', 'team-error', 'team-noUpstream', 'team-noRepo', 'team-prUnsent', 'team-prOpen', 'team-prConflict', 'team-prMerged', 'wizard-1-welcome', 'wizard-5-frequency', 'wizard-6-github', 'settings-frequency', 'settings-notify'];
+const README_SHOTS = ['team-upToDate', 'team-behind', 'team-pulling', 'team-success', 'team-undo', 'team-conflictMerge', 'team-conflictAutostash', 'team-conflictBinary', 'team-mergeReady', 'team-checks', 'team-error', 'team-noUpstream', 'team-noRepo', 'team-prUnsent', 'team-prOpen', 'team-prConflict', 'team-prMerged', 'wizard-1-welcome', 'wizard-5-frequency', 'wizard-6-github', 'settings-frequency', 'settings-notify'];
 const readme = [...wizard, ...settingsPage, ...team]
   .filter((sc) => sc.lang === 'th' && README_SHOTS.some((n) => sc.name === `${n}-light` || sc.name === `${n}-dark`))
   .map((sc) => ({ ...english(sc), name: `en/${sc.name}` }))
   .map((sc) => {
     // README crops: just the part of My Team that matters for that situation.
-    const crop = { upToDate: 470, behind: 860, pulling: 470, success: 470, undo: 640, conflictMerge: 1000, conflictAutostash: 980, mergeReady: 440, checks: 760, error: 500, noUpstream: 470, noRepo: 560, prUnsent: 260, prOpen: 250, prConflict: 250, prMerged: 250 };
+    const crop = { upToDate: 470, behind: 860, pulling: 470, success: 470, undo: 640, conflictMerge: 1000, conflictAutostash: 980, conflictBinary: 860, mergeReady: 440, checks: 760, error: 500, noUpstream: 470, noRepo: 560, prUnsent: 260, prOpen: 250, prConflict: 250, prMerged: 250 };
     const key = sc.name.replace(/^en\/team-/, '').replace(/-(light|dark)$/, '');
     if (sc.kind !== 'team' || !crop[key]) return sc;
     const out = { ...sc, height: crop[key] };
