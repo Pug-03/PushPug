@@ -24,15 +24,15 @@ Newest sections are appended at the bottom of each topic.
   so file names like `งาน ใหม่.txt` or `$(rm -rf).txt` are just data.
 - Every git process gets `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` so a missing credential fails
   fast instead of hanging, plus `LC_ALL=C` so error messages are English and can be classified
-  (auth / network / identity / locked). Network calls have a timeout (fetch 90 s, pull 120 s).
+  (auth / network / identity / locked). Network calls have a timeout (fetch 90 s, push 120 s); for local ones see section 23.
 - `src/git/` imports nothing from `vscode`. The same code runs in the extension, in the background worker
   and in the tests.
-- **Detecting the two conflict kinds** (verified by experiment with git 2.54 before writing code):
+- **Detecting the two conflict kinds a pull can cause** (verified by experiment with git 2.54 before writing code):
   - Conflict with *our commits*: `git pull` exits 1, `MERGE_HEAD` exists. Git also writes `MERGE_AUTOSTASH`
     and re-applies the uncommitted work by itself when the merge commit is made. PushPug therefore only
     has to help the user resolve and then run `git commit --no-edit` ("Finish merge").
   - Conflict with *uncommitted work*: `git pull` **exits 0**, no `MERGE_HEAD`, files are `UU`, and the top
-    stash entry's reflog subject (`%gs`) is exactly `autostash`. That is how PushPug recognises it.
+    stash entry's reflog subject (`%gs`) is exactly `autostash`. That is how PushPug recognises it (plus the check in section 22).
 - **Auto `git stash drop`** happens only when *all* of these hold: no unmerged files, no `MERGE_HEAD`,
   the top stash subject is `autostash`, and (when PushPug saw the conflict happen) its sha equals the sha
   recorded at conflict time. If the user stashed something else on top, nothing is dropped (tested).
@@ -63,7 +63,7 @@ Newest sections are appended at the bottom of each topic.
   never announced twice, wherever it was first seen.
 - Per-repo lock: a fetch never runs during a pull.
 - **Conflicts** open the conflicted files (max 5) and the first one in VS Code's Merge Editor
-  (`git.openMergeEditor`, falls back to a normal editor). A "Finish merge" action runs `git commit --no-edit`
+  (`git.openMergeEditor`, falls back to a normal editor); only text files, see section 22. A "Finish merge" action runs `git commit --no-edit`
   when every file is staged; git then restores any autostashed work by itself.
 - After PushPug's own pull hits an autostash conflict, the stash sha is stored in `workspaceState`, so the
   automatic `git stash drop` survives a VS Code restart and drops exactly that entry.
@@ -552,3 +552,43 @@ Newest sections are appended at the bottom of each topic.
 - The one-colour pug head (section 14) read as a blob at 24 px. A pug head with folded ears and a thin-line version were
   tried as well; the paw print was picked because it stays clear at Activity Bar size in both themes. The extension
   icon and the mascot are still the pug.
+
+## 22. Conflicts that aren't text (2026-12-20)
+
+- **Why ask git before opening anything:** for a binary file `git.openMergeEditor` *succeeds* and shows a broken
+  "Merging: …" tab, so there's no error to catch. `src/git/conflicts.ts` therefore decides from the index which files need
+  a whole version picked, and `src/ext/conflictFiles.ts` never hands those to VS Code.
+- **What counts:** one side deleted the file (stage 2 or 3 missing), `git diff --numstat` between the stages has no line
+  counts (git's own idea of binary; remembered per pair of blobs), a symlink, or a `merge` attribute of unset / `binary` /
+  `lfs`. Submodules are left to the user.
+- **Half-merged versions aren't offered:** when both sides renamed and edited a file, git stores the merged text, conflict
+  markers included, as one side's version. Such a file goes to the text editor, and `chooseSide` refuses it.
+- **Whose side is whose** is one table (`STAGE`). Merge: stage 2 is mine. Autostash and rebase put my work on top of the
+  team's, so stage 3 is mine. Cherry-pick, revert, `git am` and a stash pop don't say, so those offer current / incoming.
+  The kind is read again when the button is pressed, never taken from the page.
+- **Choosing** is `checkout --ours/--theirs` + `add`, or `rm` when that side deleted the file, always with
+  `--literal-pathspecs` and the path after `--`. The stash backup is left to the existing cleanup (section 1). If the user
+  keeps the team's version of everything, nothing of the stash is in the working copy and it's kept.
+- **.DS_Store:** `git rm --cached` + a `.gitignore` rule when none covers it. `.gitignore` is staged only if the user had
+  no edits of their own in it. Nothing is committed.
+- **Is it really the autostash?** An entry named *autostash* on top of the stash isn't enough: it can be left over, or belong
+  to another worktree. It counts only if its version of a file (or its deletion) is one side of the conflict. A rebase that
+  stopped at a merge commit has `MERGE_HEAD` too and its sides aren't mirrored, so that offers current / incoming.
+
+## 23. Never guess when work could be lost (2026-12-20)
+
+- **Pull is fetch, look, then merge.** `git pull` overwrites ignored files without a word. PushPug fetches, tries the
+  merge with `git merge-tree` (touches nothing, knows about renamed folders; Git before 2.38 gets the list of files the team
+  added instead), compares the files it would create with what's untracked on disk (ignored ones included, same content is
+  fine), and only then runs `git pull … . <upstream>`, which merges exactly what was looked at and needs no network.
+  Untracked files where a tracked file or folder was are in the way too: autostash resets the working copy and deletes them.
+  `.DS_Store` never counts: it's nobody's work, Finder hides it and makes a new one, so it's removed when it's in the way.
+- **Undo says no when it can't be sure:** `git stash create` failing means "can't read it all", not "clean"; the record
+  remembers the branch; files the merge removed are checked for ignored files made or edited in their place.
+- **The backup stash is dropped only when all of it is still there:** every file it holds differs from HEAD or HEAD already
+  has the same content. Picking a teammate's version therefore keeps it. An unneeded stash is cheap, lost work isn't.
+- **A branch connected to main isn't main.** `git checkout -b x origin/main` sets that up silently, and pushing to the upstream
+  would skip the review. Push asks, unless the local branch itself is called main or master. The answer is remembered as a branch name, not a yes,
+  because the branch can change while the question is open.
+- **Commands that don't use the network get 10 minutes,** not 30 seconds: they end by themselves, hooks may run a test suite,
+  and a killed commit or checkout is worse than a slow one.

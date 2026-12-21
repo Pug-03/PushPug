@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="#what-it-does">What it does</a> ·
+  <a href="#quick-start">Quick start</a> ·
   <a href="#installation-guide">Installation guide</a> ·
   <a href="#what-youll-see-and-what-to-do">What you'll see</a> ·
   <a href="#settings">Settings</a> ·
@@ -36,10 +37,12 @@ if they touched a file you're editing, and pulls their code in with one click �
 aside and put back afterwards. When something does go wrong, it explains it in plain words and shows you how
 to fix it. It's made for people who are new to Git, and for everyone who'd rather not think about it.
 
-- **Know the moment they push** — in VS Code or as a desktop notification, even when VS Code is closed
+- **Know the moment they push** — in VS Code or as a desktop notification, and if you like also when VS Code is closed
+  (macOS, Windows)
 - **Pull in one click, lose nothing** — and **undo** the merge for 10 minutes if you change your mind
-- **Conflicts and Git errors explained** — in plain words, with the fix
-- **GitHub test results for every commit** — yours and your teammates'
+- **Conflicts and Git errors explained** — in plain words, with the fix; images and other binary files are settled
+  with one click: **Use mine** or **Use teammate's**
+- **GitHub test results for the latest commits** — yours and your teammates'
 - **Push without surprises** — PushPug checks the remote first
 - **Pull requests made easy** — start a task on its own branch, send it for review in one click, and hear when
   it's merged or conflicts with main
@@ -49,11 +52,33 @@ to fix it. It's made for people who are new to Git, and for everyone who'd rathe
 
 ---
 
+## Quick start
+
+Already have VS Code 1.90+ and Git?
+
+1. Download `pushpug-….vsix` from the [latest release](https://github.com/Pug-03/PushPug/releases/latest).
+2. In VS Code press `⇧⌘P` / `Ctrl+Shift+P`, run **Extensions: Install from VSIX…** and pick the file.
+3. Follow the setup wizard, then open a project that's on GitHub (or any other Git remote).
+
+From then on:
+
+| You want to… | Do this |
+|---|---|
+| get your teammates' code | **Pull in changes**, in the alert, the status bar or My Team |
+| take that back | **Undo**, within 10 minutes |
+| send your commits | **PushPug: Push (Check First)** |
+| start something on its own branch | **PushPug: Start New Task**, then **Send for review** |
+| fix a conflict | open **My Team**: it lists the files and what to press ([details](#what-youll-see-and-what-to-do)) |
+
+New to all this? The guide below goes one click at a time.
+
+---
+
 ## Installation guide
 
 This guide goes one click at a time. The pictures are drawings of the screens you'll see; the red numbers in each
-picture match the numbered steps under it. Pick **one** way to install (Part A, B or C), then do the part for your
-computer (D, E or F), then the setup wizard (G).
+picture match the numbered steps under it. Pick **one** way to install (Part A, B or C), then follow the setup
+wizard (G). At its **Test** step, do the part for your computer (D, E or F).
 
 | Part | What it covers | Who needs it |
 |---|---|---|
@@ -158,9 +183,9 @@ called **Install**.)
 **A8. Check it worked.** After a few seconds:
 
 - the paw icon appears in the bar on the left **(8)** — that's PushPug;
-- the message *"Completed installing extension PushPug from VSIX."* shows at the bottom right **(9)**;
-- the setup wizard opens by itself. Go to [G. The setup wizard](#g-the-setup-wizard) — but first do D, E or F for
-  your computer if you want desktop notifications.
+- a message starting *Completed installing extension* shows at the bottom right **(9)**;
+- the setup wizard opens by itself. Go to [G. The setup wizard](#g-the-setup-wizard) ; at its **Test** step, do D, E or
+  F for your computer if you want desktop notifications.
 
 <p align="center">
   <picture>
@@ -217,11 +242,11 @@ If it says `brew: command not found`, install Homebrew first from [brew.sh](http
 on that page into Terminal), then run the command above again.
 
 **D2. Let it show alerts and keep them on screen.** Send one test notification first (wizard **Test** step →
-**Send test notification**), so alerter appears in the list. Then:
+**Send test notification**), so PushPug's alerts appear in the list. Then:
 
 1. Open **System Settings** (Apple menu ) and click **Notifications** in the sidebar **(1)**.
-2. Find **alerter** in the app list and click it (use **Visual Studio Code** if you skipped D1). Turn on
-   **Allow notifications** **(2)**.
+2. Find **alerter** or **Visual Studio Code** in the app list and click it (**Script Editor** if you skipped D1).
+   Turn on **Allow notifications** **(2)**.
 3. Under the alert style, choose **Persistent** **(3)** so alerts stay until you click them.
 
 <p align="center">
@@ -250,7 +275,7 @@ Notifications with **Pull in changes** / **Later** buttons work out of the box. 
 1. Open **Start → Settings → System → Notifications** and turn **Notifications** **On** **(1)**.
 2. Turn **Do not disturb** **Off** **(2)** (on some versions it's under **Focus**).
 3. Scroll to *Notifications from apps and other senders* and turn **Visual Studio Code** **On** **(3)**. Turn on
-   **Windows PowerShell** too — alerts sent while VS Code is closed come from it.
+   **Windows PowerShell** too if it's listed: PushPug uses it when Windows won't show alerts under VS Code's name.
 
 <p align="center">
   <picture>
@@ -320,7 +345,8 @@ The wizard opens by itself right after installing. To open it again later: press
 ### H. Open your project
 
 1. Open a folder that's a git repository: **File → Open Folder…**, or clone one with **Source Control → Clone
-   Repository**.
+   Repository**. If VS Code asks whether you trust the authors, choose **Yes**: PushPug runs Git in the folder, so it
+   stays off in folders you don't trust.
 2. Click the **paw icon** in the bar on the left **(1)** to open **My Team**.
 3. Look at the **status bar** at the bottom left **(2)**. **Up to date** means PushPug is watching and you have
    everything. That's all — the next section shows every screen you'll meet and what to do.
@@ -447,7 +473,8 @@ smaller any conflict will be.
 
 **What to do:** carry on. Changed your mind? Press **Undo** on the card (or run **PushPug: Undo Last Merge**)
 within 10 minutes: everything goes back exactly as it was — commits, staged and unstaged changes, new files.
-If you've committed or edited since, PushPug won't undo and tells you why, so nothing of yours is lost.
+If you've committed, edited or switched branches since, PushPug won't undo and tells you why, so nothing of yours is lost.
+Undo is for pulls that merged without conflicts, and only until VS Code is reloaded.
 
 </td>
 </tr>
@@ -466,9 +493,12 @@ If you've committed or edited since, PushPug won't undo and tells you why, so no
 
 **What to do:**
 1. Press **Fix** next to a file (or **Open Merge Editor**).
-2. In each conflict choose **Accept Current** (*your* version), **Accept Incoming** (*your teammate's*) or
-   **Accept Both** — the card under the files explains them.
-3. Save every file, then press **Finish merge**.
+2. In the editor choose **Accept Current** (*your* version), **Accept Incoming** (*your teammate's*) or
+   **Accept Both** (**Accept Combination** in the Merge Editor) for each conflict — the card under the files explains
+   them.
+3. In the Merge Editor press **Complete Merge**, which saves and stages the file. In the normal editor, save the file
+   and **stage** it (＋ in Source Control).
+4. When every file is done, press **Finish merge**.
 
 </td>
 </tr>
@@ -488,7 +518,30 @@ of your work is kept until you're done.
 
 **What to do:** fix each file the same way — but here **Current** is your teammate's code and **Incoming** is
 *your* uncommitted work (PushPug's help card says so). Then **stage** the files (＋ in Source Control).
-PushPug removes the backup by itself.
+PushPug removes the backup by itself. If you kept your teammate's version of any file, the backup stays in case you
+want your work back (`git stash list` shows it as *autostash*).
+
+</td>
+</tr>
+
+<tr><td colspan="2"><h3>Conflict: an image, .DS_Store, or a file one of you deleted</h3></td></tr>
+<tr>
+<td valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/team-conflictBinary-dark.png">
+  <img src="docs/screenshots/en/team-conflictBinary-light.png" width="230" alt="Conflict in binary files, with Use mine and Use teammate's">
+</picture>
+</td>
+<td valign="top">
+
+**What it means:** these files can't be merged line by line, so one whole version has to win.
+
+**What to do:** press **Use mine** or **Use teammate's** next to each file. PushPug keeps that version and stages
+it; if My Team then shows **Finish merge**, press that. If that side deleted the file, the button says **(delete)**. During a cherry-pick or revert Git doesn't say
+whose version is whose, so the buttons read **Use current** and **Use incoming**.
+
+**.DS_Store** is a file macOS makes by itself, and nobody needs it in Git. **Stop tracking .DS_Store** (it asks first)
+adds it to `.gitignore` and leaves the file on your computer. Nothing is committed for you.
 
 </td>
 </tr>
@@ -520,9 +573,9 @@ PushPug removes the backup by itself.
 </td>
 <td valign="top">
 
-**What it means:** each commit has a badge — a spinning circle while tests run, a tick and **4/4** when all passed, a cross and **3/4** when something
+**What it means:** each recent commit has a badge — a spinning circle while tests run, a tick and **4/4** when all passed, a cross and **3/4** when something
 failed. The status bar shows the same for the latest commit. You're told when your push passes or fails, and
-when a teammate's push fails you get *“maybe don't pull it yet”* with **See what broke · Pull anyway · Later**
+when a teammate's push you haven't pulled yet fails you get *“maybe don't pull it yet”* with **See what broke · Pull anyway · Later**
 (and a heads-up once it's fixed). Skipped, neutral and cancelled checks don't count as failures.
 
 **What to do:** click a badge to see every check. On a failed one press **Why did it fail?** for the failing
@@ -650,7 +703,8 @@ others send everything as a pull request first. PushPug lets each person choose 
 **What to do:** press **Push to main**, or **Send as pull request**. Sending moves the commits to a new
 branch, puts your `main` back in line with the team's, and opens the pull request. Nothing is lost. If `main`
 only accepts pull requests, a push is refused (GitHub says *"Changes must be made through a pull request"*)
-and PushPug offers **Send for review instead**.
+and PushPug offers **Send for review instead**. It also asks before pushing a task branch that Git connected to `main`
+(that's what `git checkout -b my-task origin/main` does).
 
 </td>
 </tr>
@@ -668,7 +722,7 @@ and PushPug offers **Send for review instead**.
 **What it means:** someone changed the same lines on `main` after you started.
 
 **What to do:** press **Get the latest main**. PushPug merges `main` into your branch; fix any conflicts the
-usual way, then **Send new commits** and the pull request is fixed.
+usual way and press **Finish merge**. Then press **Send new commits** and the pull request is fixed.
 
 </td>
 </tr>
@@ -697,8 +751,9 @@ finished branch (only if every commit on it is merged, so nothing gets lost). Th
 
 ## Settings
 
-Everything is in **PushPug Settings** (gear icon in **My Team**, or **PushPug: Open Settings**) and mirrored in
-VS Code's Settings — change either, the other follows instantly.
+Almost everything is in **PushPug Settings** (gear icon in **My Team**, or **PushPug: Open Settings**) and mirrored in
+VS Code's Settings — change either, the other follows instantly. `pushpug.pullRequests.enabled`,
+`pushpug.pullRequests.notifyTeam` and `pushpug.updates.check` are only in VS Code's Settings.
 
 ### How often PushPug checks
 
@@ -706,7 +761,7 @@ VS Code's Settings — change either, the other follows instantly.
 |---|---|---|
 | Fastest | every 10 s | teams pushing all day |
 | Balanced *(default)* | every 30 s | most people |
-| Battery saver | every 60 s, slower when idle or on battery | laptops on the go |
+| Battery saver | every 60 s; slows down sooner when you're away or the battery is low | laptops on the go |
 | Custom | your values | full control |
 
 Each mode shows what it costs, e.g. *120 checks/hour · ≈ 655 KB/hour*, based on measured `git fetch` sizes.
@@ -714,8 +769,9 @@ Switch quickly with **PushPug: Switch Check Mode**.
 
 ### Not being disturbed
 
-Set **do-not-disturb hours** (e.g. 22:00–08:00) or press **Mute 1 hour** on any alert. No pop-ups or desktop
-notifications meanwhile; the status bar keeps updating and anything you missed is announced afterwards.
+Set **do-not-disturb hours** (e.g. 22:00–08:00) or run **PushPug: Mute Alerts for 1 Hour** (also a
+button on pop-ups about new code). No pop-ups or desktop notifications meanwhile; the status bar keeps updating, and
+pushes and pull requests you missed are announced afterwards. Test results aren't: look at the badges in My Team.
 
 <p align="center">
   <picture>
@@ -742,6 +798,7 @@ notifications meanwhile; the status bar keeps updating and anything you missed i
 | `pushpug.notify.sameFileWarning` | on | extra warning for files you're also editing |
 | `pushpug.quiet.enabled` / `.start` / `.end` | off · 22:00–08:00 | do-not-disturb hours |
 | `pushpug.actions.enabled` | on | GitHub test results |
+| `pushpug.actions.intervalSeconds` | `20` | seconds between looks at running tests (10–120; under 20 counts as 20) |
 | `pushpug.actions.notifyOnPass` | on | also tell me when tests pass |
 | `pushpug.actions.notifyFor` | `all` | `all`, `mine`, `team` |
 | `pushpug.avatars` | on | commit authors' GitHub profile pictures |
@@ -755,10 +812,11 @@ notifications meanwhile; the status bar keeps updating and anything you missed i
 
 - **No telemetry.** Nothing about you or your code is collected.
 - Your normal `git fetch` / `pull` / `push` go to your own remote.
-- For **github.com** projects only, and only if enabled: test results, profile pictures and pull requests
-  go through GitHub's API with **VS Code's built-in GitHub sign-in**. PushPug never asks you to paste a token and never
-  saves one. While tests are running it asks every 20–30 s, stops when they're done, and slows down by itself
-  near GitHub's rate limit.
+- For **github.com** projects only, and only if enabled: test results and pull requests go through GitHub's API with **VS Code's built-in GitHub sign-in**. PushPug never asks you to paste a token and never
+  saves one. While tests are running it asks every 20–30 s (slower to save battery) and stops when they pass. A failed result is
+  looked at again every 5 minutes, in case someone runs it again. It slows down by itself near GitHub's rate limit.
+- **Profile pictures** load from GitHub, with or without a sign-in, also in other projects when an author uses a GitHub
+  noreply e-mail. Turn them off with `pushpug.avatars`.
 - **Update check:** once a day PushPug asks GitHub for the latest PushPug release (no sign-in, nothing about
   you or your code is sent). Copies from the Marketplace skip it. Turn it off with `pushpug.updates.check`.
 - The optional background task only runs `git fetch` (and `gh api` for test results if you use the GitHub
@@ -785,11 +843,39 @@ check again. It never asks for passwords itself.
 </details>
 
 <details>
+<summary><b>“Couldn't open … in the editor”</b></summary>
+<br>
+
+VS Code refused to open that file. The reason is in **View → Output → PushPug**. You can still settle it from a
+terminal: edit the file, then `git add <file>`.
+
+</details>
+
+<details>
+<summary><b>Pull stops because of a file with the same name</b></summary>
+<br>
+
+A teammate added a file that you already have on your computer but that Git doesn't track, for example your own
+`config.json`, or you replaced a file with a folder of the same name and haven't committed that. Pulling would replace
+yours, so PushPug stops and names it. Commit, rename or move yours, then pull again.
+
+</details>
+
+<details>
+<summary><b>Start New Task picked a name ending in -2</b></summary>
+<br>
+
+A branch with the plain name already exists, on your computer or pushed by a teammate. The number keeps your work
+out of theirs.
+
+</details>
+
+<details>
 <summary><b>No test results show up</b></summary>
 <br>
 
 They appear for github.com projects that have checks (e.g. GitHub Actions), after you've signed in under
-**PushPug Settings → GitHub**. If you chose *No thanks* earlier, turn **GitHub test results** back on there.
+**PushPug Settings → GitHub**. If you chose *No thanks* earlier, turn **GitHub checks** back on there.
 
 </details>
 
@@ -807,7 +893,8 @@ Run **Developer: Reload Window** once — open panels keep the old version until
 
 ```bash
 npm install
-npm test            # real git repos (bare remote + two clones) and a mocked GitHub API
+npm run typecheck
+npm test            # real git repos, a mocked GitHub API, and My Team in headless Chrome (skipped without Chrome)
 npm run build
 npm run smoke       # runs the extension in your local VS Code with an isolated profile (macOS)
 npm run screenshots # renders every screen into docs/screenshots/
@@ -816,8 +903,19 @@ npm run package     # builds pushpug-<version>.vsix
 node scripts/mascot-render.mjs stills # Pug's faces for this README (docs/mascot/still/)
 ```
 
+| Folder | What's in it |
+|---|---|
+| `src/git/` | everything that runs git: pull, conflicts, branches, undo, push. No `vscode`, tested on real repos |
+| `src/core/` | logic without git or VS Code: schedule, GitHub checks, pull requests, shared files |
+| `src/ext/` | the extension: commands, alerts, status bar, My Team, settings |
+| `src/background/` | the job that checks while VS Code is closed |
+| `src/notify/` | desktop notifications per system |
+| `media/` | the pages (My Team, wizard, settings) and Pug |
+| `src/i18n/locales/` | every text on screen, in English and Thai (command and setting names: `package.nls*.json`) |
+
 Design decisions: [DECISIONS.md](DECISIONS.md) · Publishing: [PUBLISHING.md](PUBLISHING.md) ·
-Releasing: `npm run release` (bumps the version and pushes a tag; CI tests, packages and publishes).
+Releasing: raise `version` in `package.json`, rename `## Unreleased` in the changelog to it, push to `main`, then
+`npm run release` (tags that version and pushes the tag; CI tests, packages and publishes).
 
 ## License
 

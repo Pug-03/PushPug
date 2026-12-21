@@ -1,5 +1,92 @@
 # Changelog
 
+## Unreleased
+
+- **Conflicts in binary files can be settled:** images, `.DS_Store` and other files that aren't text get **Use mine** and
+  **Use teammate's** in My Team instead of buttons that did nothing. The same goes for a file one side changed and the
+  other deleted. PushPug works out which side is yours for a merge, for uncommitted work and for a rebase
+- A conflicted `.DS_Store` can be untracked and added to `.gitignore` (asks first, keeps the file, commits nothing)
+- Fix: a file that couldn't be opened failed silently; now there's a message, and the reason is in Output → PushPug
+- The help card says what the editor's choices mean and no longer looks like buttons; a rebase gets its own instructions
+- Fix: Start New Task suggested a branch name a teammate had already pushed, and the work then couldn't be sent
+- Fix: when the first Send for Review was turned away because the branch already existed on GitHub, **Merge, then push
+  for me** had nothing to pull from
+- Fix: the card of a pull request that conflicts with main now has **Send new commits** once there's something to send
+- Fix: My Team could take until the next check to notice staged files, when VS Code's Git loaded after PushPug
+- Fix: the "merged" screen stayed until the next check instead of a few seconds
+- Fix: pulling failed with `merge.ff = only` in the git config when both sides had commits
+- Fix: pressing Pull during a check showed nothing until the check was done, and a second press pulled again
+- Fix: the same-file warning inside VS Code left out which commit it was about
+- Fix: closing the GitHub sign-in question turned test results off as if you had pressed No thanks
+
+Your work is safer:
+
+- Fix: on a Mac or Windows PC, a pull that would bring names differing only in case (`Readme` and `README`, `É` and
+  `é`) failed with a Git error or left Undo unavailable. PushPug now stops first, changes nothing, and names the files
+- Fix: **Undo** brought back a file you had deleted when a folder (or only Finder's `.DS_Store`) was in its place, or
+  when it was a staged new file whose folder you deleted
+- Fix: **Undo** couldn't put your uncommitted work back (it stayed in a safety copy) when a file of yours sat where a
+  staged file's folder had been
+- Fix: **Push** on a branch made with `git checkout -b my-task origin/main` put the commits straight on main. PushPug now
+  asks first: send for review, or push to main. Switching branches while the question is open doesn't push the other one
+- Fix: pulling replaced a local file Git ignores (e.g. your own `config.json`) when a teammate started tracking one with
+  the same name, also inside a folder the team renamed. The pull now stops and names the file.
+  **Start New Task** and **Back to main** stop as well. A `.DS_Store` no longer blocks
+  any of them: the team's version, or none, takes its place
+- Fix: pulling deleted untracked files in a folder that took the place of a tracked file (`utils` became `utils/index.js`),
+  or the other way round. Commit them first; PushPug says which. The same goes for a folder in place of a file you had
+  only staged: that pull failed and left a stash that Git would have applied at your next commit.
+  On macOS and Windows it also goes for a staged `LIB` in place of the folder of a staged `lib/x`
+- Fix: **Start New Task** and **Back to main** could lose a staged new file when its folder is a file on the other branch,
+  when it took the place of a folder there, or when the names differ only in upper and lower case. They now stop and name
+  the file
+- Fix: **Undo** could lose edits when Git couldn't read all of them, could overwrite an ignored file made since, and
+  worked on the wrong branch after switching. It now refuses and says why, also when you edited a file marked with
+  `git update-index --assume-unchanged`. Your own copy of a file the team added with the same content stays
+- Fix: the backup of uncommitted work was dropped when only part of it was still in the project
+- Fix: an old *autostash* could make PushPug mix up "mine" and "teammate's" after `git merge --squash`, and then lose that
+  stash. The same mix-up is fixed for `git pull --rebase=merges`
+- When both of you renamed and edited the same file, it's opened as text instead of offering a half-merged version
+- Files you stopped tracking (`git rm --cached`, or **Stop tracking .DS_Store**) stay that way after the next pull, and stay
+  on disk when a teammate deleted them. If such a file is neither committed nor in `.gitignore`, the pull explains what to
+  do first, because Git can't set the work aside
+- When Git can't put your uncommitted work back after a merge, PushPug says so and where to find it
+
+Lighter on your computer:
+
+- Each check starts fewer Git commands when there's nothing new
+- The pug rests when it's scrolled out of sight, draws half as many frames, and no longer uses more and more memory
+  while My Team stays open
+- A hidden My Team isn't sent updates, and the background job's files aren't rewritten on every check
+
+More fixes:
+
+- Esc in the "which repository?" list pulled the first one anyway
+- A hook that refuses the merge commit showed "0 files in conflict" instead of the hook's own message, and hooks that take
+  over 30 seconds were cut off
+- A rebase waiting to be continued was shown as "not on a branch, switch to one"
+- Failed GitHub checks weren't announced when GitHub took over 3 seconds, and the views lagged behind until the pop-up was
+  closed. Checks that pass after a re-run turn green, only the newest
+  commit of a branch can make it "fixed", and cancelled ones no longer count as passed
+- A project opened through a symbolic link was listed twice and alerted twice
+- Settings that can't be saved (e.g. a typo in `settings.json`) say so; clicking check modes quickly no longer mixes two
+  of them; **Reset all** includes the update check; an emptied number box keeps its value
+- **Undo Last Merge** undid the first of several open projects instead of the last one merged
+- **Send for Review** stopped after merging a branch that already existed on GitHub; it now goes on to the pull request
+- "Merged!" stayed over a new conflict, or after an undo, for a few seconds
+- No more "new commits" alert next to the answer to your own pull, push, undo or **Back to main**
+- "Merge finished" no longer claims you're up to date when a teammate pushed in the meantime
+- **Finish merge** and **Push** pressed twice act once; after a pull that conflicts, "new commits" no longer flashes up
+- The headline in My Team updates when only the branch, the error or the authors change
+- Keyboard and screen reader: My Team and the setup wizard keep the focus when they redraw, and every switch and box in the
+  settings has a name. A failure log keeps its place when new commits arrive. In a narrow side bar, **Why did it fail?** and the pulling picture are no longer cut off
+- Tasks work after the remote renames master to main, with a tag named like the branch, with `--ff-only` in a branch's
+  `mergeOptions`, in single-branch clones and with a sparse checkout
+- A branch deleted on the remote (normal after its pull request is merged, with `fetch.prune`) gave raw Git errors on check,
+  pull and push; it's now simply a branch without an upstream
+- A task branch pushed from a single-branch or shallow clone stayed "not published"
+- **Check for Updates** works while an earlier update pop-up is still open or an automatic look is running; **Send test** in the wizard answers right away
+
 ## 1.0.3 — 2026-11-05
 
 - **Pug tells you about new versions:** copies installed from a `.vsix` look on GitHub once a day and offer
