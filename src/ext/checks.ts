@@ -157,6 +157,13 @@ export class ChecksWatcher implements vscode.Disposable {
     return [...new Set(infos.flatMap((i) => (i.remote?.forge === 'gitlab' ? [i.remote.host] : [])))];
   }
 
+  /** GitLab servers PushPug has a token for: those of open projects, gitlab.com and `pushpug.gitlab.hosts`. */
+  async gitlabSignedInHosts(): Promise<string[]> {
+    const hosts = [...new Set([...(await this.gitlabHostsInUse()), 'gitlab.com', ...gitlabHosts().map((h) => h.trim().toLowerCase()).filter(Boolean)])];
+    const kept = await Promise.all(hosts.map(async (h) => ((await this.gitlab.token(h)) ? h : null)));
+    return kept.filter((h): h is string => !!h);
+  }
+
   /** Sign in where this project lives. */
   signInFor(remote: Remote): Promise<boolean> {
     return remote.forge === 'gitlab' ? this.gitlab.signIn(remote.host) : this.signIn();

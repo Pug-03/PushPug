@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **GitLab account in PushPug Settings:** the GitHub page is now **GitHub & GitLab**, with a card that signs in to
+  GitLab, shows which servers you're signed in to, and signs out
 - **GitLab while VS Code is closed:** background alerts include pipeline results when the GitLab CLI (`glab`) is
   installed and signed in, as they already did with `gh` on GitHub
 - **Save & send:** one button in My Team (or **PushPug: Save My Work and Send**) commits everything you changed with a

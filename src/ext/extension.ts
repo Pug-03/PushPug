@@ -119,7 +119,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (host) await ci.gitlab.signIn(host);
   });
   cmd('pushpug.gitlabSignOut', async () => {
-    const hosts = (await Promise.all([...new Set([...(await ci.gitlabHostsInUse()), 'gitlab.com'])].map(async (h) => ((await ci.gitlab.token(h)) ? h : null)))).filter((h): h is string => !!h);
+    const hosts = await ci.gitlabSignedInHosts();
     const host = hosts.length > 1 ? await vscode.window.showQuickPick(hosts, { placeHolder: t('gitlab.pickHost') }) : hosts[0];
     if (!host) return hosts.length ? undefined : void vscode.window.showInformationMessage(t('gitlab.signOut.none'));
     await ci.gitlab.signOut(host);

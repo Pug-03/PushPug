@@ -177,6 +177,13 @@
         '<button class="btn btn-primary" data-act="signIn" data-show="signedOut">' + I('github') + esc(s('set.gh.signIn')) + '</button>' +
         '<span class="st-ok" data-show="signedIn">' + I('check') + '</span>' +
       '</div>' +
+      '<div class="st-card st-account">' +
+        '<div class="st-account-ic">' + I('gitlab') + '</div>' +
+        '<div class="st-account-text"><div class="st-label">' + esc(s('set.gl.account')) + '</div>' +
+          '<div class="st-hint" data-text="glAccount" role="status"></div></div>' +
+        '<button class="btn" data-act="gitlabSignOut" data-show="glIn">' + esc(s('set.gl.signOut')) + '</button>' +
+        '<button class="btn btn-primary" data-act="gitlabSignIn" data-show="glOut">' + I('gitlab') + esc(s('set.gl.signIn')) + '</button>' +
+      '</div>' +
       '<div class="st-estimate">' + I('globe') + '<div><b>' + esc(s('set.gh.estimate')) + ':</b> <span data-text="ghEstimate"></span>' +
       '<div class="mode-note">' + esc(s('set.gh.estimateNote')) + '</div></div></div>'
     );
@@ -260,10 +267,14 @@
     text('estNote', s('est.note', Math.max(1, f.repoCount)));
     text('ghEstimate', Modes.estimateLine(s, f.estimates.actions));
     var snoozed = f.snoozeUntil && f.snoozeUntil > Date.now();
+    var gl = f.gitlab || [];
+    text('glAccount', gl.length ? s('set.gl.signedIn', gl.join(', ')) : s('set.gl.signedOut'));
     document.querySelectorAll('[data-show]').forEach(function (el) {
       var want = el.getAttribute('data-show');
       if (want === 'snoozed') el.hidden = !snoozed;
       else if (want === 'notSnoozed') el.hidden = !!snoozed;
+      else if (want === 'glIn') el.hidden = !gl.length;
+      else if (want === 'glOut') el.hidden = !!gl.length;
       else el.hidden = want === 'signedIn' ? !f.signedIn : !!f.signedIn;
     });
     text('snoozed', snoozed ? s('set.snoozed', new Date(f.snoozeUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '');
@@ -373,8 +384,8 @@
       ok.classList.add('pop');
     } else if (a === 'snooze' || a === 'unsnooze') {
       post({ type: a });
-    } else if (a === 'signIn') {
-      post({ type: 'signIn' });
+    } else if (a === 'signIn' || a === 'gitlabSignIn' || a === 'gitlabSignOut') {
+      post({ type: a });
     } else if (a === 'openVs') {
       post({ type: 'openVsSettings' });
     } else if (a === 'reset') {

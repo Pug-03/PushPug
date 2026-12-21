@@ -99,6 +99,21 @@ describe('settings and setup pages', { skip: chrome ? false : 'Chrome not found'
     assert.equal(await page.evaluate('document.activeElement.getAttribute("data-group")'), 'language');
   });
 
+  test('the GitLab account card signs in, shows the server, and signs out', async () => {
+    await openSettings('en');
+    const signIn = page.locator('[data-act=gitlabSignIn]');
+    const signOut = page.locator('[data-act=gitlabSignOut]');
+    assert.equal(await signIn.isVisible(), true);
+    assert.equal(await signOut.isVisible(), false);
+    await signIn.click();
+    assert.equal((await posted('gitlabSignIn')).length, 1);
+    await page.evaluate((m) => (globalThis as any).dispatchEvent(new (globalThis as any).MessageEvent('message', { data: m })), { type: 'state', settings, freq: { ...freq, gitlab: ['gitlab.com'] } });
+    assert.equal(await signIn.isVisible(), false);
+    assert.match(await page.locator('[data-text=glAccount]').textContent() ?? '', /Signed in to gitlab\.com/);
+    await signOut.click();
+    assert.equal((await posted('gitlabSignOut')).length, 1);
+  });
+
   test('wizard: a double click on Next moves one step, and language keeps the focus', async () => {
     await openWizard();
     await page.evaluate('document.getElementById("next").click(), document.getElementById("next").click()');

@@ -48,6 +48,8 @@ export async function frequencyModel(d: FrequencyDeps) {
     effective: d.scheduler.effective ?? null,
     nowText: scheduleLine({ mode: d.modes.mode, effective: d.scheduler.effective }).replace(/\$\([^)]+\)\s*/g, ''),
     signedIn: d.ci.signedIn,
+    /** GitLab servers with a token kept. */
+    gitlab: (await d.ci.gitlabSignedInHosts?.()) ?? [],
     ghFound: d.ghFound?.() ?? false,
     snoozeUntil: d.snoozeUntil?.() ?? 0,
   };
@@ -60,6 +62,8 @@ type FromPage =
   | { type: 'setSetting'; key: keyof Settings; value: unknown }
   | { type: 'test' }
   | { type: 'signIn' }
+  | { type: 'gitlabSignIn' }
+  | { type: 'gitlabSignOut' }
   | { type: 'reset' }
   | { type: 'openVsSettings' }
   | { type: 'snooze' }
@@ -184,6 +188,12 @@ export class SettingsPage {
         return;
       case 'signIn':
         await this.deps.ci.signIn();
+        return this.post();
+      case 'gitlabSignIn':
+        await vscode.commands.executeCommand('pushpug.gitlabSignIn');
+        return this.post();
+      case 'gitlabSignOut':
+        await vscode.commands.executeCommand('pushpug.gitlabSignOut');
         return this.post();
       case 'reset':
         await resetAllSettings();

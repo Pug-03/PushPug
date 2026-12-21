@@ -55,9 +55,9 @@ to fix it. It's made for people who are new to Git, and for everyone who'd rathe
 | **Conflicts explained** | The files that clash, what happened in plain words, and the buttons to fix it. Images and other binary files get **Use mine** or **Use teammate's** | Open **My Team** and press **Fix** next to each file, then **Finish merge** |
 | **Save & send in one click** | Pug writes a commit message for what you changed ("Update app.ts and login.ts"), commits everything and pushes it. New files that look like passwords or keys (`.env`, `id_rsa`, `*.pem`) are left out unless you say otherwise | Press **Save & send** in My Team, or run **PushPug: Save My Work and Send** |
 | **Push without surprises** | PushPug checks the remote first, so your push never runs into new code you haven't seen | Run **PushPug: Push (Check First)** |
-| **Test results from GitHub and GitLab** | A badge on the latest commits, yours and your teammates': running, passed or failed, from GitHub Actions or GitLab CI pipelines. **Why did it fail?** shows the end of the log | GitHub: press **Sign in with GitHub** in the setup wizard. GitLab: run **PushPug: Sign In to GitLab** |
+| **Test results from GitHub and GitLab** | A badge on the latest commits, yours and your teammates': running, passed or failed, from GitHub Actions or GitLab CI pipelines. **Why did it fail?** shows the end of the log | GitHub: press **Sign in with GitHub** in the setup wizard. GitLab: press **Sign in to GitLab** in **PushPug Settings → GitHub & GitLab** (or run **PushPug: Sign In to GitLab**) |
 | **Pull requests made easy** | A branch for each task, a pull request (a merge request on GitLab) in one click, and a heads-up when it's merged or conflicts with main | Run **PushPug: Start New Task**, then press **Send for review** |
-| **Your way to main** | Push straight to `main`, or always go through a pull request; each teammate picks their own | **PushPug Settings → GitHub** |
+| **Your way to main** | Push straight to `main`, or always go through a pull request; each teammate picks their own | **PushPug Settings → GitHub & GitLab** |
 | **Fast or frugal** | Checks every 10 s, 30 s or 60 s (battery saver), plus do-not-disturb hours and **Mute 1 hour** | **PushPug Settings**, or run **PushPug: Switch Check Mode** |
 | **New versions** | Pug tells you about an update and installs it in one click | Automatic, or run **PushPug: Check for Updates** |
 | **English and Thai** | Every screen, alert and message in either language | Pick it in the setup wizard |
@@ -107,7 +107,8 @@ New to all this? The guide below goes one click at a time.
 
 1. **Install PushPug**: see [Quick start](#quick-start), or the step-by-step [Installation guide](#installation-guide).
 2. **Answer the setup wizard**: language, alerts, how often to check and GitHub. You can change every answer later.
-   On GitLab? Run **PushPug: Sign In to GitLab** too, for pipeline results and merge requests.
+   On GitLab? Press **Sign in to GitLab** in **PushPug Settings → GitHub & GitLab** too, for pipeline results and
+   merge requests.
 3. **Open your project**: **File → Open Folder…**, and choose **Yes** when VS Code asks whether you trust it.
 4. **Click the paw icon** in the bar on the left to open **My Team**. **Up to date** at the bottom left means PushPug
    is watching.
@@ -823,8 +824,8 @@ when a teammate's push you haven't pulled yet fails you get *“maybe don't pull
 step, the last 30 lines of its log, a hint in plain words (failing tests, install, lint, timeout, build) and
 **Open in browser**. On GitLab each pipeline job is one check, and the step is the job's name.
 
-*Needs a one-time sign-in: to GitHub (wizard or **PushPug Settings → GitHub**), or to GitLab with **PushPug: Sign In to
-GitLab**, which asks for a personal access token with the `api` scope and opens the page that makes one.*
+*Needs a one-time sign-in: to GitHub (wizard or **PushPug Settings → GitHub & GitLab**), or to GitLab with **Sign in to GitLab** on
+the same page (or **PushPug: Sign In to GitLab**), which asks for a personal access token with the `api` scope and opens the page that makes one.*
 
 </td>
 </tr>
@@ -933,7 +934,7 @@ PushPug also tells you when a teammate opens a pull request.
 <td valign="top">
 
 **What it means:** you have commits on `main` that aren't pushed yet. Some people push straight to `main`;
-others send everything as a pull request first. PushPug lets each person choose (PushPug Settings → GitHub, or
+others send everything as a pull request first. PushPug lets each person choose (PushPug Settings → GitHub & GitLab, or
 `pushpug.pullRequests.workflow`):
 
 | Choice | What My Team shows |
@@ -1121,7 +1122,7 @@ out of theirs.
 <br>
 
 They appear for github.com projects that have checks (e.g. GitHub Actions), after you've signed in under
-**PushPug Settings → GitHub**. If you chose *No thanks* earlier, turn **GitHub checks** back on there.
+**PushPug Settings → GitHub & GitLab**. If you chose *No thanks* earlier, turn **GitHub checks** back on there.
 
 </details>
 
