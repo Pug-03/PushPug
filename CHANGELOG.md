@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-12-21
 
 - **GitLab's own words:** on GitLab, alerts and My Team say *merge request !12* (GitHub: *pull request #12*), and
   the Open button shows the GitLab logo
