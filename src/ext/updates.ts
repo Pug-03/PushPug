@@ -17,6 +17,8 @@ const FIRST_CHECK_DELAY_MS = 30_000;
 export class Updates implements vscode.Disposable {
   private timer: NodeJS.Timeout | undefined;
   private busy = false;
+  /** Someone asked by hand and is owed an answer, also when an automatic look is running already. */
+  private asked = false;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -68,32 +70,38 @@ export class Updates implements vscode.Disposable {
 
   /** `manual`: from the command — always looks, and says so when there's nothing new. */
   async check(manual: boolean): Promise<void> {
-    if (this.busy) return;
+    if (this.busy) {
+      this.asked ||= manual;
+      return;
+    }
     if (!manual) {
       if (!this.enabled() || this.fromStore) return;
       const last = this.context.globalState.get<number>(LAST_CHECK_KEY, 0);
       if (Date.now() - last < DAY_MS) return;
     }
     this.busy = true;
-    try {
-      await this.context.globalState.update(LAST_CHECK_KEY, Date.now());
-      const release = await this.latest().catch((e) => {
-        this.log.appendLine(`[updates] ${e}`);
-        return null;
-      });
-      if (!release) {
-        if (manual) void vscode.window.showWarningMessage(t('upd.failed'));
-        return;
-      }
-      if (!isNewer(release.version, this.current)) {
-        if (manual) void vscode.window.showInformationMessage(t('upd.upToDate', this.current));
-        return;
-      }
-      if (!manual && this.context.globalState.get<string>(SKIPPED_KEY) === release.version) return;
-      await this.offer(release, manual);
-    } finally {
-      this.busy = false;
+    this.asked = manual;
+    // Offered after `busy` ends: the pop-up can stay unanswered for hours.
+    const release = await this.find().finally(() => (this.busy = false));
+    if (release) await this.offer(release, this.asked);
+  }
+
+  /** The newer version to offer, if any; says why not when asked by hand. */
+  private async find(): Promise<Release | undefined> {
+    await this.context.globalState.update(LAST_CHECK_KEY, Date.now());
+    const release = await this.latest().catch((e) => {
+      this.log.appendLine(`[updates] ${e}`);
+      return null;
+    });
+    if (!release) {
+      if (this.asked) void vscode.window.showWarningMessage(t('upd.failed'));
+      return undefined;
     }
+    if (!isNewer(release.version, this.current)) {
+      if (this.asked) void vscode.window.showInformationMessage(t('upd.upToDate', this.current));
+      return undefined;
+    }
+    return !this.asked && this.context.globalState.get<string>(SKIPPED_KEY) === release.version ? undefined : release;
   }
 
   private async offer(release: Release, manual: boolean): Promise<void> {
