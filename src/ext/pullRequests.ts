@@ -85,6 +85,9 @@ export class PullRequests implements vscode.Disposable {
   /** Checks asked for while one was running (value: whether any of them was forced). */
   private readonly again = new Map<string, boolean>();
   private readonly emitter = new vscode.EventEmitter<void>();
+  /** Work started by a repo check and not waited for: git commands, GitHub lookups. */
+  private readonly running = new Set<Promise<unknown>>();
+  private readonly checked: vscode.Disposable;
   readonly onDidChange = this.emitter.event;
   /** Signed-in GitHub login; only a successful answer is kept. */
   private login: string | undefined;
@@ -97,7 +100,17 @@ export class PullRequests implements vscode.Disposable {
     private readonly ci: ChecksWatcher,
     private readonly log: vscode.OutputChannel,
   ) {
-    repos.onDidCheck((entry) => void this.onCheck(entry));
+    this.checked = repos.onDidCheck((entry) => this.later(this.onCheck(entry)));
+  }
+
+  private later(work: Promise<unknown>): void {
+    const p = work.catch((e) => this.log.appendLine(`[pr] ${e}`)).finally(() => this.running.delete(p));
+    this.running.add(p);
+  }
+
+  /** Resolves once the background work started so far has ended. */
+  async idle(): Promise<void> {
+    while (this.running.size) await Promise.all([...this.running]);
   }
 
   get enabled(): boolean {
@@ -163,7 +176,7 @@ export class PullRequests implements vscode.Disposable {
       if (found.kind === 'ok') {
         s.pr = found.pr;
         s.prBranch = branch;
-        if (found.pr) void this.onOwnPr(entry, slug, found.pr);
+        if (found.pr) this.later(this.onOwnPr(entry, slug, found.pr));
       } else {
         // Rate limited: wait for GitHub's reset instead of asking again every minute.
         if (found.kind === 'rateLimited') s.nextLookAt = Math.max(s.nextLookAt, found.resetAt ?? Date.now() + 15 * 60_000);
@@ -173,7 +186,7 @@ export class PullRequests implements vscode.Disposable {
     this.emitter.fire();
     if (request && slug && readSettings().prNotifyTeam && Date.now() - (this.teamLookedAt.get(slug) ?? 0) >= TEAM_PR_GAP_MS) {
       this.teamLookedAt.set(slug, Date.now());
-      void this.checkTeamPrs(entry, request, slug);
+      this.later(this.checkTeamPrs(entry, request, slug));
     }
   }
 
@@ -502,6 +515,7 @@ export class PullRequests implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.checked.dispose();
     this.emitter.dispose();
   }
 }

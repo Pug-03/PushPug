@@ -57,8 +57,9 @@ export class RepoManager implements vscode.Disposable {
     private readonly log: vscode.OutputChannel,
   ) {}
 
-  onDidCheck(listener: CheckListener): void {
+  onDidCheck(listener: CheckListener): vscode.Disposable {
     this.checkListeners.push(listener);
+    return new vscode.Disposable(() => (this.checkListeners = this.checkListeners.filter((l) => l !== listener)));
   }
 
   /** Explain rejected pushes from VS Code's own Push / Sync buttons. */

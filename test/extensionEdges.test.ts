@@ -355,7 +355,33 @@ describe('pulling', () => {
     };
     await prs.sendForReview(t.root);
     assert.deepEqual(announced(), []);
+    await prs.idle();
     prs.dispose();
+  });
+
+  test('pull request checks after a repo check can be waited for, and stop after dispose', async () => {
+    const t = await team();
+    const repos = manager(t.root);
+    await repos.discover();
+    await settled(repos);
+    const prs = new PullRequests(context(), repos, new Actions(repos, { clear() {} } as any, log), { isQuiet: () => true } as any, { githubToken: async () => null } as any, log);
+    let looked = 0;
+    let done = 0;
+    (prs as any).slugOf = async () => {
+      looked++;
+      await sleep(150);
+      done++;
+      return null;
+    };
+    await repos.refresh(t.root, { fetch: false });
+    await prs.idle();
+    assert.equal(done, looked, 'idle() waits for the work a check started');
+    assert.ok(looked > 0);
+    prs.dispose();
+    await repos.refresh(t.root, { fetch: false });
+    await prs.idle();
+    assert.equal(looked, done);
+    assert.equal(looked, 1, 'nothing more after dispose');
   });
 
   test('"Send for review" goes on to the pull request after merging what was on the branch', async () => {
@@ -383,6 +409,7 @@ describe('pulling', () => {
     await prs.sendForReview(t.root);
     assert.deepEqual(created, ['task/x'], texts().join(' | '));
     assert.match(texts().at(-1)!, /#7/);
+    await prs.idle();
     prs.dispose();
   });
 

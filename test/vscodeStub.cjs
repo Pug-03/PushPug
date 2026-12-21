@@ -40,6 +40,11 @@ const show = (level) => async (text, ...rest) => {
 
 module.exports = {
   EventEmitter,
+  Disposable: class {
+    constructor(fn) {
+      this.dispose = fn;
+    }
+  },
   shown,
   commandsRun,
   hooks,
