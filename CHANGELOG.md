@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — 2026-12-21
+## 1.1.1 — 2026-12-21
 
 - **Pug has a softer look:** a real pug's head shape instead of a circle, tapered forehead folds and brows instead of a
   diamond and dots, a mask that blends into the fur, floppier ears and gentle shading. In the merge pose Pug now tugs a
