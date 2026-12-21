@@ -768,7 +768,10 @@
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
-  white-space: nowrap;
+  /* Wraps rather than spill out of a narrow side bar, or with a wide font (Linux). */
+  max-width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 .ck-why:hover {
   text-decoration: underline;

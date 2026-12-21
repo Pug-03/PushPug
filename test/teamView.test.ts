@@ -206,6 +206,8 @@ describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
     await page.evaluate((d) => (globalThis as any).dispatchEvent(new (globalThis as any).MessageEvent('message', { data: d })), {
       type: 'checkDetail', sha: 'a'.repeat(40), id: 'run-1', detail: { step: 'Run npm test', kind: 'tests', log: ['x'], url: 'https://github.com/a' },
     });
+    // Linux draws with DejaVu Sans, much wider than the Mac font: Verdana is as wide, and on every OS.
+    await page.addStyleTag({ content: 'body { font-family: Verdana, "DejaVu Sans", sans-serif; }' });
     await page.setViewportSize({ width: 170, height: 800 });
     const wide = await page.evaluate(`[...document.querySelectorAll('.alert-card button, .alert-card p, .ck-why, .ck-name')].filter((e) => e.getBoundingClientRect().right > innerWidth || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)`);
     assert.deepEqual(wide, []);
