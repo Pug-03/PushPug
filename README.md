@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="docs/mascot/still/success.png" width="150" alt="Pug, the PushPug mascot, smiling">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/sit.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/hero-dark.gif">
+    <img src="docs/mascot/readme/hero-light.gif" width="150" height="150" alt="Pug, the PushPug mascot, breathing and blinking">
+  </picture>
 </p>
 
 <h1 align="center">PushPug</h1>
@@ -17,8 +21,11 @@
 
 <p align="center">
   <a href="#what-it-does">What it does</a> ·
+  <a href="#features">Features</a> ·
   <a href="#what-it-works-with">What it works with</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#how-to-use-it">How to use it</a> ·
+  <a href="#pugs-faces">Pug's faces</a> ·
   <a href="#installation-guide">Installation guide</a> ·
   <a href="#what-youll-see-and-what-to-do">What you'll see</a> ·
   <a href="#settings">Settings</a> ·
@@ -38,19 +45,21 @@ if they touched a file you're editing, and pulls their code in with one click �
 aside and put back afterwards. When something does go wrong, it explains it in plain words and shows you how
 to fix it. It's made for people who are new to Git, and for everyone who'd rather not think about it.
 
-- **Know the moment they push** — in VS Code or as a desktop notification, and if you like also when VS Code is closed
-  (macOS, Windows)
-- **Pull in one click, lose nothing** — and **undo** the merge for 10 minutes if you change your mind
-- **Conflicts and Git errors explained** — in plain words, with the fix; images and other binary files are settled
-  with one click: **Use mine** or **Use teammate's**
-- **GitHub test results for the latest commits** — yours and your teammates'
-- **Push without surprises** — PushPug checks the remote first
-- **Pull requests made easy** — start a task on its own branch, send it for review in one click, and hear when
-  it's merged or conflicts with main
-- **Your way to main** — push straight to `main` or always go through a pull request; each teammate picks their own
-- **Pug tells you about new versions** — and installs them for you in one click
-- **Fast or frugal** — from every 10 s to battery saver, plus do-not-disturb hours
+## Features
 
+| Feature | What you get | How to use it |
+|---|---|---|
+| **Know the moment they push** | An alert in VS Code or a desktop notification saying who pushed what. The status bar turns yellow, and **Same file as you** warns you when they changed a file you're editing | Nothing to do: it's on from the start. Alerts while VS Code is closed are a choice in the setup wizard (macOS, Windows) |
+| **Pull in one click, lose nothing** | Their commits come in; your uncommitted work is set aside first and put back afterwards | Press **Pull in changes** in the alert, the status bar or My Team |
+| **Undo** | Changed your mind? Everything goes back as it was: commits, staged and unstaged changes, new files | Press **Undo** on the card, or run **PushPug: Undo Last Merge**, within 10 minutes |
+| **Conflicts explained** | The files that clash, what happened in plain words, and the buttons to fix it. Images and other binary files get **Use mine** or **Use teammate's** | Open **My Team** and press **Fix** next to each file, then **Finish merge** |
+| **Push without surprises** | PushPug checks the remote first, so your push never runs into new code you haven't seen | Run **PushPug: Push (Check First)** |
+| **Test results from GitHub** | A badge on the latest commits, yours and your teammates': running, passed or failed | Press **Sign in with GitHub** in the setup wizard |
+| **Pull requests made easy** | A branch for each task, a pull request in one click, and a heads-up when it's merged or conflicts with main | Run **PushPug: Start New Task**, then press **Send for review** |
+| **Your way to main** | Push straight to `main`, or always go through a pull request; each teammate picks their own | **PushPug Settings → GitHub** |
+| **Fast or frugal** | Checks every 10 s, 30 s or 60 s (battery saver), plus do-not-disturb hours and **Mute 1 hour** | **PushPug Settings**, or run **PushPug: Switch Check Mode** |
+| **New versions** | Pug tells you about an update and installs it in one click | Automatic, or run **PushPug: Check for Updates** |
+| **English and Thai** | Every screen, alert and message in either language | Pick it in the setup wizard |
 
 ## What it works with
 
@@ -88,6 +97,183 @@ From then on:
 | fix a conflict | open **My Team**: it lists the files and what to press ([details](#what-youll-see-and-what-to-do)) |
 
 New to all this? The guide below goes one click at a time.
+
+
+## How to use it
+
+### The first time (about 2 minutes)
+
+1. **Install PushPug**: see [Quick start](#quick-start), or the step-by-step [Installation guide](#installation-guide).
+2. **Answer the setup wizard**: language, alerts, how often to check and GitHub. You can change every answer later.
+3. **Open your project**: **File → Open Folder…**, and choose **Yes** when VS Code asks whether you trust it.
+4. **Click the paw icon** in the bar on the left to open **My Team**. **Up to date** at the bottom left means PushPug
+   is watching.
+
+### Every day
+
+Pug shows you where things stand, so a glance is enough.
+
+<table>
+<tr><th width="70">Pug</th><th>What's happening</th><th>What you do</th></tr>
+<tr>
+<td align="center"><img src="docs/mascot/still/sleep.png" width="56" alt="Pug napping"></td>
+<td>You have all of your team's code</td>
+<td>Nothing: keep coding</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/mascot/still/alert.png" width="56" alt="Pug barking"></td>
+<td>A teammate pushed. You get an alert and the status bar turns yellow</td>
+<td>Press <b>Pull in changes</b>. The sooner you pull, the smaller any conflict</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/mascot/still/merge.png" width="56" alt="Pug tugging a rope"></td>
+<td>Their code is coming in; your own work is kept safe</td>
+<td>Wait a second</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/mascot/still/success.png" width="56" alt="Pug cheering"></td>
+<td>Merged. Your work is all still there</td>
+<td>Carry on, or press <b>Undo</b> within 10 minutes</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/mascot/still/conflict.png" width="56" alt="Pug puzzled"></td>
+<td>A conflict: you and a teammate changed the same lines</td>
+<td>In <b>My Team</b>, press <b>Fix</b> next to each file, then <b>Finish merge</b>
+(<a href="#what-youll-see-and-what-to-do">step by step</a>)</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/mascot/still/check.png" width="56" alt="Pug sniffing"></td>
+<td>You've finished something and want to share it</td>
+<td>Run <b>PushPug: Push (Check First)</b>. Or start with <b>PushPug: Start New Task</b> and press
+<b>Send for review</b> when you're done</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/mascot/still/pass.png" width="56" alt="Pug winking"></td>
+<td>GitHub tested your commit and it passed (when a test fails, Pug cries)</td>
+<td>Nothing. If it failed, press <b>Why did it fail?</b></td>
+</tr>
+</table>
+
+Every screen is explained, with a picture, in [What you'll see, and what to do](#what-youll-see-and-what-to-do).
+
+## Pug's faces
+
+Pug lives in My Team, the setup wizard and PushPug Settings, and its face changes with what's going on.
+<!-- Each row has its own tbody: GitHub shades every second row of a table, which would show behind the GIFs. -->
+
+<table>
+<tbody>
+<tr>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/sleep.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/sleep-dark.gif">
+  <img src="docs/mascot/readme/sleep-light.gif" width="96" height="96" alt="Pug napping">
+</picture><br>
+<b>Napping</b><br>
+<sub>You're up to date: nothing new from the team</sub>
+</td>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/alert.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/alert-dark.gif">
+  <img src="docs/mascot/readme/alert-light.gif" width="96" height="96" alt="Pug barking">
+</picture><br>
+<b>Barking</b><br>
+<sub>A teammate pushed new code</sub>
+</td>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/merge.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/merge-dark.gif">
+  <img src="docs/mascot/readme/merge-light.gif" width="96" height="96" alt="Pug tugging">
+</picture><br>
+<b>Tugging</b><br>
+<sub>Pulling their code in</sub>
+</td>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/success.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/success-dark.gif">
+  <img src="docs/mascot/readme/success-light.gif" width="96" height="96" alt="Pug cheering">
+</picture><br>
+<b>Cheering</b><br>
+<sub>Merged, or the setup is done</sub>
+</td>
+</tr>
+</tbody>
+<tbody>
+<tr>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/conflict.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/conflict-dark.gif">
+  <img src="docs/mascot/readme/conflict-light.gif" width="96" height="96" alt="Pug puzzled">
+</picture><br>
+<b>Puzzled</b><br>
+<sub>A conflict to fix, or no branch checked out</sub>
+</td>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/pass.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/pass-dark.gif">
+  <img src="docs/mascot/readme/pass-light.gif" width="96" height="96" alt="Pug winking">
+</picture><br>
+<b>Winking</b><br>
+<sub>Every conflict is fixed, or GitHub's tests passed</sub>
+</td>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/fail.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/fail-dark.gif">
+  <img src="docs/mascot/readme/fail-light.gif" width="96" height="96" alt="Pug crying">
+</picture><br>
+<b>Crying</b><br>
+<sub>Something went wrong, or GitHub's tests failed</sub>
+</td>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/check.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/check-dark.gif">
+  <img src="docs/mascot/readme/check-light.gif" width="96" height="96" alt="Pug sniffing">
+</picture><br>
+<b>Sniffing</b><br>
+<sub>Checking, tests still running, or a branch not on GitHub yet</sub>
+</td>
+</tr>
+</tbody>
+<tbody>
+<tr>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/welcome.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/welcome-dark.gif">
+  <img src="docs/mascot/readme/welcome-light.gif" width="96" height="96" alt="Pug waving">
+</picture><br>
+<b>Waving</b><br>
+<sub>No project open yet, and the start of the setup wizard</sub>
+</td>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/sit.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/sit-dark.gif">
+  <img src="docs/mascot/readme/sit-light.gif" width="96" height="96" alt="Pug sitting">
+</picture><br>
+<b>Sitting</b><br>
+<sub>At rest in PushPug Settings</sub>
+</td>
+<td align="center" valign="top" width="25%">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/mascot/still/love.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mascot/readme/love-dark.gif">
+  <img src="docs/mascot/readme/love-light.gif" width="96" height="96" alt="Pug in love">
+</picture><br>
+<b>In love</b><br>
+<sub>Poke Pug five times in a row</sub>
+</td>
+</tr>
+</tbody>
+</table>
 
 ---
 
