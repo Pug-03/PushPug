@@ -437,7 +437,7 @@ describe('pulling', () => {
     await prs.sendForReview(t.root);
     assert.deepEqual(sent.map((x: any) => x[0]), ['/projects/g%2Fp/merge_requests'], texts().join(' | '));
     assert.equal((sent[0] as any)[1].source_branch, 'task/y');
-    assert.match(texts().at(-1)!, /#5/);
+    assert.match(texts().at(-1)!, /^Merge request !5 is open/);
     await prs.idle();
     prs.dispose();
   });

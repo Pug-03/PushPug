@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **GitLab's own words:** on GitLab, alerts and My Team say *merge request !12* (GitHub: *pull request #12*), and
+  the Open button shows the GitLab logo
 - **GitLab account in PushPug Settings:** the GitHub page is now **GitHub & GitLab**, with a card that signs in to
   GitLab, shows which servers you're signed in to, and signs out
 - **GitLab while VS Code is closed:** background alerts include pipeline results when the GitLab CLI (`glab`) is

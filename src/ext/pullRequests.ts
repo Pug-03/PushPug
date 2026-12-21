@@ -60,6 +60,8 @@ export interface PrView {
   onBase: boolean;
   unpushed: number;
   github: boolean;
+  /** Where the project lives: GitLab says "merge request !12" where GitHub says "pull request #12". */
+  forge: Remote['forge'] | null;
   workflow: PrWorkflow;
   pr: { number: number; title: string; url: string; status: PullRequest['status'] } | null;
 }
@@ -205,17 +207,17 @@ export class PullRequests implements vscode.Disposable {
     if (pr.status === 'merged') {
       if (this.announced(`${id}:merged`)) return;
       const back = t('pr.btn.backToMain');
-      const choice = await this.alerts.announce({ root: entry.root, level: 'info', title: t('pr.merged', pr.number), body: pr.title, buttons: [back], desktop: true, desktopPrimary: 'show' });
+      const choice = await this.alerts.announce({ root: entry.root, level: 'info', title: prT(remote, 'pr.merged', pr.number), body: pr.title, buttons: [back], desktop: true, desktopPrimary: 'show' });
       if (choice === back) await this.finishTask(entry.root);
     } else if (pr.status === 'closed') {
       if (this.announced(`${id}:closed`)) return;
       const open = t('pr.btn.open', forgeName(remote));
-      const choice = await this.alerts.announce({ root: entry.root, level: 'warn', title: t('pr.closed', pr.number), body: pr.title, buttons: [open] });
+      const choice = await this.alerts.announce({ root: entry.root, level: 'warn', title: prT(remote, 'pr.closed', pr.number), body: pr.title, buttons: [open] });
       if (choice === open) await vscode.env.openExternal(vscode.Uri.parse(pr.url));
     } else if (pr.status === 'conflict') {
       if (this.announced(`${id}:conflict:${pr.headSha}`)) return;
       const update = t('pr.btn.updateFromMain');
-      const choice = await this.alerts.announce({ root: entry.root, level: 'warn', title: t('pr.conflict', pr.number, pr.base), body: t('pr.conflictBody'), buttons: [update], desktop: true, desktopPrimary: 'show' });
+      const choice = await this.alerts.announce({ root: entry.root, level: 'warn', title: prT(remote, 'pr.conflict', pr.number, pr.base), body: t('pr.conflictBody'), buttons: [update], desktop: true, desktopPrimary: 'show' });
       if (choice === update) await this.updateFromMain(entry.root);
     }
   }
@@ -244,7 +246,7 @@ export class PullRequests implements vscode.Disposable {
     if (firstLook) return;
     for (const pr of fresh.slice(0, 3)) {
       const view = t('pr.btn.open', forgeName(remote));
-      const choice = await this.alerts.announce({ root: entry.root, level: 'info', title: t('pr.teamOpened', pr.author, pr.number), body: pr.title, buttons: [view] });
+      const choice = await this.alerts.announce({ root: entry.root, level: 'info', title: prT(remote, 'pr.teamOpened', pr.author, pr.number), body: pr.title, buttons: [view] });
       if (choice === view) await vscode.env.openExternal(vscode.Uri.parse(pr.url));
     }
   }
@@ -411,18 +413,18 @@ export class PullRequests implements vscode.Disposable {
     const fallback = async (why: string) => {
       this.log.appendLine(`[pr] ${entry.name}: opening the ${forgeName(remote)} page instead (${why})`);
       const open = t('pr.btn.finishOnGitHub', forgeName(remote));
-      const choice = await vscode.window.showInformationMessage(t('pr.send.finishOnGitHub', target, forgeName(remote)), open);
+      const choice = await vscode.window.showInformationMessage(prT(remote, 'pr.send.finishOnGitHub', target, forgeName(remote)), open);
       if (choice === open) await vscode.env.openExternal(vscode.Uri.parse(newPrUrl(remote, base.base, target)));
     };
     if (!api) return fallback('not signed in');
     const existing = await api.findPr(target);
     if (existing.kind === 'ok' && existing.pr && (existing.pr.status === 'open' || existing.pr.status === 'draft' || existing.pr.status === 'conflict')) {
-      await this.afterSend(entry, existing.pr, t('pr.send.updated', existing.pr.number), remote);
+      await this.afterSend(entry, existing.pr, prT(remote, 'pr.send.updated', existing.pr.number), remote);
       return;
     }
     const created = await api.createPr({ title, body: prBody(commits), head: target, base: base.base });
     this.log.appendLine(`[pr] ${entry.name}: create → ${created.kind}${created.kind === 'error' ? ` ${created.status} ${created.message ?? ''}` : ''}`);
-    if (created.kind === 'created' || created.kind === 'exists') await this.afterSend(entry, created.pr, t('pr.send.opened', created.pr.number), remote);
+    if (created.kind === 'created' || created.kind === 'exists') await this.afterSend(entry, created.pr, prT(remote, 'pr.send.opened', created.pr.number), remote);
     else if (created.kind === 'noCommits') void vscode.window.showInformationMessage(t('pr.send.nothing', base.base));
     else await fallback(created.kind);
   }
@@ -452,7 +454,7 @@ export class PullRequests implements vscode.Disposable {
     const r = await this.actions.mergeFrom(entry.root, base.baseRef);
     if (r?.kind !== 'ok') return;
     const send = t('pr.btn.send');
-    const choice = await vscode.window.showInformationMessage(t('pr.updated', base.base), send);
+    const choice = await vscode.window.showInformationMessage(prT(this.state.get(repoKey(entry.root))?.remote ?? null, 'pr.updated', base.base), send);
     if (choice === send) await this.sendForReview(entry.root);
   }
 
@@ -515,6 +517,7 @@ export class PullRequests implements vscode.Disposable {
       onBase: s.branch === s.base.base,
       unpushed: s.unpushed,
       github: !!s.remote,
+      forge: s.remote?.forge ?? null,
       workflow: readSettings().prWorkflow,
       pr: pr ? { number: pr.number, title: pr.title, url: pr.url, status: pr.status } : null,
     };
@@ -524,6 +527,13 @@ export class PullRequests implements vscode.Disposable {
     this.checked.dispose();
     this.emitter.dispose();
   }
+}
+
+/** GitLab's own words: "merge request !12" instead of "pull request #12". */
+type PrKey = 'pr.merged' | 'pr.closed' | 'pr.conflict' | 'pr.teamOpened' | 'pr.send.finishOnGitHub' | 'pr.send.opened' | 'pr.send.updated' | 'pr.updated';
+
+function prT(remote: Remote | null, key: PrKey, ...args: Array<string | number>): string {
+  return t(remote?.forge === 'gitlab' ? (`${key}.mr` as const) : key, ...args);
 }
 
 /** "GitHub", or "GitLab" (any GitLab server). */

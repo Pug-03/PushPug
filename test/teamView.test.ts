@@ -165,6 +165,14 @@ describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
     assert.deepEqual(await posted(), [{ type: 'pr', root: '/r', act: 'send' }]);
   });
 
+  test('on GitLab the card says "merge request !7", on GitHub "pull request #7"', async () => {
+    const card = (forge: string) => repo({ branch: 'task/x', pr: { base: 'main', branch: 'task/x', onBase: false, unpushed: 2, github: true, forge, workflow: 'ask', pr: { number: 7, title: 'x', url: 'https://x/7', status: 'open' } } });
+    await open(card('gitlab'));
+    assert.match(await page.locator('.pr-card').innerText(), /Merge request !7 is waiting for review/);
+    await send({ repos: [card('github')], selected: 0 });
+    assert.match(await page.locator('.pr-card').innerText(), /Pull request #7 is waiting for review/);
+  });
+
   test('the headline follows the branch, the error and the authors', async () => {
     const headline = () => page.locator('#hero .hero-text').innerText();
     await open(repo({ state: 'noUpstream', upstream: null, branch: 'feature/cart' }));

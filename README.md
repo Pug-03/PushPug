@@ -917,6 +917,7 @@ on `main`.
 2. Work and commit as usual.
 3. Press **Send for review**. PushPug pushes the branch and opens the pull request on GitHub (using VS Code's
    GitHub sign-in), or the merge request on GitLab (after **PushPug: Sign In to GitLab**). Pressing it again later sends your new commits to the same pull request.
+   On GitLab, PushPug uses GitLab's own words too: *merge request !12* where GitHub says *pull request #12*.
 
 PushPug also tells you when a teammate opens a pull request.
 

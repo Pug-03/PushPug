@@ -401,6 +401,8 @@
         btn('sm', 'branch', s('team.pr.start'), 'pr', 'startTask') + '</section>';
     }
     var pr = p.pr;
+    // GitLab's own words: "merge request !12".
+    var mr = p.forge === 'gitlab' ? '.mr' : '';
     var status = pr ? pr.status : 'none';
     var line;
     var buttons = '';
@@ -409,17 +411,17 @@
       line = p.unpushed ? s('team.pr.none', p.unpushed) : s('team.pr.noCommits');
       if (p.unpushed) buttons = btn('primary sm', 'cloud', s('team.pr.send'), 'pr', 'send');
     } else if (status === 'merged') {
-      line = s('team.pr.merged', pr.number);
-      buttons = btn('primary sm', 'check', s('team.pr.back', p.base), 'pr', 'finishTask') + btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr');
+      line = s('team.pr.merged' + mr, pr.number);
+      buttons = btn('primary sm', 'check', s('team.pr.back', p.base), 'pr', 'finishTask') + btn('sm', mr ? 'gitlab' : 'github', s('team.pr.openPr'), 'pr', 'openPr');
     } else if (status === 'closed') {
-      line = s('team.pr.closed', pr.number);
-      buttons = btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr') + btn('sm', 'check', s('team.pr.back', p.base), 'pr', 'finishTask');
+      line = s('team.pr.closed' + mr, pr.number);
+      buttons = btn('sm', mr ? 'gitlab' : 'github', s('team.pr.openPr'), 'pr', 'openPr') + btn('sm', 'check', s('team.pr.back', p.base), 'pr', 'finishTask');
     } else if (status === 'conflict') {
-      line = s('team.pr.conflict', pr.number, p.base);
-      buttons = btn('primary sm', 'merge', s('team.pr.update', p.base), 'pr', 'updateFromMain') + sendAgain + btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr');
+      line = s('team.pr.conflict' + mr, pr.number, p.base);
+      buttons = btn('primary sm', 'merge', s('team.pr.update', p.base), 'pr', 'updateFromMain') + sendAgain + btn('sm', mr ? 'gitlab' : 'github', s('team.pr.openPr'), 'pr', 'openPr');
     } else {
-      line = s(status === 'draft' ? 'team.pr.draft' : 'team.pr.open', pr.number);
-      buttons = btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr') + sendAgain;
+      line = s((status === 'draft' ? 'team.pr.draft' : 'team.pr.open') + mr, pr.number);
+      buttons = btn('sm', mr ? 'gitlab' : 'github', s('team.pr.openPr'), 'pr', 'openPr') + sendAgain;
     }
     var tone = status === 'conflict' ? ' warn' : status === 'merged' ? ' ok' : '';
     return '<section class="alert-card pr-card' + tone + '">' +
