@@ -360,6 +360,13 @@
     return '<div class="ck-detail">' + parts + '</div>';
   }
 
+  // ---------- save my work and send ----------
+  function saveHtml(r, mode) {
+    if (!r || !r.changed || r.phase === 'pulling' || (mode !== 'upToDate' && mode !== 'behind')) return '';
+    return '<section class="cancel-card save-card"><div class="undo-text"><b>' + esc(s('team.save.title', r.changed)) + '</b><span>' + esc(s('team.save.hint')) + '</span></div>' +
+      btn('sm', 'cloud', s('team.save.btn'), 'saveAndSend') + '</section>';
+  }
+
   // ---------- undo the last merge ----------
   function undoHtml(r) {
     if (!r || !(undoUntil > Date.now())) return '';
@@ -531,7 +538,7 @@
     // re-rendering identical cards on every check made them jump. The undo countdown
     // ticks on its own (see the interval below), so its text doesn't count as a change.
     var alerts = document.getElementById('alerts');
-    var alertsHtml = undoHtml(r) + prHtml(r, mode) + sameFileHtml(r) + conflictHtml(r, mode);
+    var alertsHtml = undoHtml(r) + saveHtml(r, mode) + prHtml(r, mode) + sameFileHtml(r) + conflictHtml(r, mode);
     var alertsKey = alertsHtml.replace(/<span id="undoLeft">[^<]*<\/span>/, '');
     if (alerts.getAttribute('data-key') !== alertsKey) {
       alerts.setAttribute('data-key', alertsKey);
@@ -612,6 +619,7 @@
       case 'openUrl': post({ type: 'openUrl', url: arg }); break;
       case 'undo': post({ type: 'undo', root: r.root }); break;
       case 'cancelPull': post({ type: 'cancelPull', root: r.root }); break;
+      case 'saveAndSend': post({ type: 'saveAndSend', root: r.root }); break;
       case 'push': post({ type: 'push', root: r.root }); break;
       case 'pr': post({ type: 'pr', root: r.root, act: arg }); break;
       case 'fullError': if (r.error) post({ type: 'fullError', text: r.error.raw || r.error.text }); break;

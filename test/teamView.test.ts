@@ -132,6 +132,15 @@ describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
     assert.deepEqual(await posted(), [{ type: 'cancelPull', root: '/r' }]);
   });
 
+  test('"Save & send" shows with files not sent yet, and not during a conflict', async () => {
+    await open(repo({ changed: 3 }));
+    await page.getByRole('button', { name: 'Save & send' }).click();
+    assert.deepEqual(await posted(), [{ type: 'saveAndSend', root: '/r' }]);
+    assert.match(await page.locator('.save-card').innerText(), /3 file\(s\) not sent yet/);
+    await send({ repos: [repo({ changed: 3, state: 'conflict', conflict: { kind: 'merge', files: ['a.txt'], pick: [] } })], selected: 0 });
+    assert.equal(await page.getByRole('button', { name: 'Save & send' }).count(), 0);
+  });
+
   test('only files to pick: no Merge Editor button and no help card', async () => {
     await open(repo({ state: 'conflict', conflict: { kind: 'merge', files: ['.DS_Store'], pick: [{ file: '.DS_Store', reason: 'binary', choices: both('mine', 'team') }] } }));
     assert.equal(await page.getByRole('button', { name: 'Open Merge Editor' }).count(), 0);

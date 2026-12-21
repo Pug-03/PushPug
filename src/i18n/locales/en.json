@@ -537,5 +537,16 @@
   "gitlab.signOut.ok": "Signed out of {0}. The token was removed from this computer.",
   "gitlab.signOut.none": "You're not signed in to GitLab.",
   "gitlab.pickHost": "Which GitLab server?",
-  "gitlab.hostPrompt": "The GitLab server's address, e.g. gitlab.com or gitlab.example.com"
+  "gitlab.hostPrompt": "The GitLab server's address, e.g. gitlab.com or gitlab.example.com",
+  "save.conflict": "Fix the conflicts first: a commit can't be saved in the middle of one.",
+  "save.nothing": "There's nothing new to save or send.",
+  "save.secrets": "These new files look like passwords or keys: {0}. Once they're sent, everyone with the project can read them. Leave them out?",
+  "save.leaveOut": "Leave them out",
+  "save.includeAnyway": "Send them anyway",
+  "save.title": "Save {0} changed file(s) and send them",
+  "save.prompt": "Pug wrote what changed. Edit it if you like, then press Enter: PushPug commits everything and pushes it.",
+  "save.empty": "Write a few words about what changed.",
+  "wv.team.save.title": "{0} file(s) not sent yet",
+  "wv.team.save.hint": "Pug describes the change, commits it and sends it, in one go.",
+  "wv.team.save.btn": "Save & send"
 }

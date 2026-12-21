@@ -32,6 +32,8 @@ export interface RepoSnapshot {
   conflict: ConflictState | null;
   /** Detached because a rebase is waiting to be continued (no conflicts left). */
   rebasing?: boolean;
+  /** Files with changes not committed yet (new ones included), on a branch without conflicts. */
+  changed?: number;
   error?: { code: ErrorCode; message: string };
   checkedAt: number;
 }
@@ -184,6 +186,7 @@ export async function checkRepo(root: string, opts: CheckOptions = {}): Promise<
       if (!snap.conflict) snap.rebasing = (await stoppedOperation(root, opts)) === 'rebase';
       return snap;
     }
+    if (!snap.conflict) snap.changed = (await workingTreeFiles(root, opts)).length;
     snap.upstream = await upstreamOf(root, opts);
     let fetched = false;
     if (!snap.upstream && opts.fetch && (await upstreamConfigured(root, snap.branch, opts))) {

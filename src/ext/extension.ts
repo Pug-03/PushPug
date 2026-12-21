@@ -92,6 +92,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   cmd('pushpug.finishMerge', () => actions.finishMerge());
   cmd('pushpug.showTeam', () => actions.revealTeam());
   cmd('pushpug.push', (root?: string) => actions.push(rootArg(root)));
+  cmd('pushpug.saveAndSend', (root?: string) => actions.saveAndSend(rootArg(root)));
   cmd('pushpug.startTask', (root?: string) => prs.startTask(rootArg(root)));
   cmd('pushpug.sendForReview', (root?: string) => prs.sendForReview(rootArg(root)));
   cmd('pushpug.updateFromMain', (root?: string) => prs.updateFromMain(rootArg(root)));

@@ -442,6 +442,25 @@ describe('pulling', () => {
     prs.dispose();
   });
 
+  test('"Save & send" commits everything with Pug\'s message, leaves a key file out, and pushes', async () => {
+    const t = await team();
+    write(t.bob, 'app.txt', 'mine\n');
+    write(t.bob, 'id_rsa', 'secret\n');
+    const repos = manager(t.root);
+    await repos.discover();
+    await settled(repos);
+    assert.equal(repos.get(t.root)!.snapshot?.changed, 2);
+    const actions = new Actions(repos, { clear() {} } as any, log);
+    let suggested = '';
+    stub.hooks.input = async (o: any) => ((suggested = o.value), `${o.value}!`);
+    stub.hooks.answer = (_t: string, b: string[]) => b.find((x) => x === 'Leave them out' || x === 'Push now');
+    await actions.saveAndSend(t.root);
+    assert.equal(suggested, 'Update app.txt');
+    assert.equal((await git(t.bob, ['log', '-1', '--format=%s', 'origin/main'])).trim(), 'Update app.txt!', 'pushed');
+    assert.equal((await git(t.bob, ['status', '--porcelain'])).trim(), '?? id_rsa');
+    stub.hooks.input = async () => undefined;
+  });
+
   test('"Cancel the pull" on a conflict puts everything back, and "Undo Last Merge" does the same', async () => {
     const t = await team();
     write(t.alice, 'app.txt', 'A\n');

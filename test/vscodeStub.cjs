@@ -32,7 +32,7 @@ function createWebviewPanel() {
 const shown = [];
 const commandsRun = [];
 /** Tests replace these to script answers and failures. */
-const hooks = { answer: () => undefined, openText: async () => undefined, command: async () => undefined, pick: async () => undefined };
+const hooks = { answer: () => undefined, openText: async () => undefined, command: async () => undefined, pick: async () => undefined, input: async () => undefined };
 const show = (level) => async (text, ...rest) => {
   shown.push({ level, text });
   return hooks.answer(text, rest.filter((r) => typeof r === 'string'));
@@ -89,6 +89,7 @@ module.exports = {
     showWarningMessage: show('warning'),
     showErrorMessage: show('error'),
     showQuickPick: (items) => hooks.pick(items),
+    showInputBox: (options) => hooks.input(options),
     createWebviewPanel,
     createStatusBarItem: () => ({ visible: false, show() { this.visible = true; }, hide() { this.visible = false; }, dispose() {} }),
     setStatusBarMessage: nothing,

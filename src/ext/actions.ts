@@ -9,6 +9,8 @@ import { showGitError } from './gitErrors';
 import { t } from './l10n';
 import { captureBeforePull, captureConflict, cancelPull, finishUndoRecord, undoMerge, safePush, UNDO_WINDOW_MS, type BeforePull, type PushResult, type UndoRecord } from '../git/safety';
 import { isProtectedRejection, isRejected } from '../git/branches';
+import { localChanges, saveAll } from '../git/save';
+import { looksSecret, suggestMessage } from '../core/commitMessage';
 
 /** User-facing commands: pull, open conflicts, finish merge. */
 export class Actions {
@@ -347,6 +349,49 @@ export class Actions {
     if (!isRejected(stderr)) return false;
     void this.offerMergeThenPush(entry, t('push.rejected'), stderr);
     return true;
+  }
+
+  /**
+   * "Save my work and send": Pug suggests a commit message for everything that changed, commits it all (asking first
+   * about files that look like passwords or keys), then pushes the way "Push (Check First)" does.
+   */
+  async saveAndSend(root?: string): Promise<void> {
+    const entry = root ? this.repos.get(root) : await this.pickRepo((e) => (e.snapshot?.changed ?? 0) > 0 || (e.snapshot?.ahead ?? 0) > 0);
+    if (!entry || entry.phase === 'pulling' || this.pushing.has(entry)) return;
+    if (entry.snapshot?.state === 'conflict') return void vscode.window.showWarningMessage(t('save.conflict'));
+    const changes = await localChanges(entry.root);
+    if (!changes.length) {
+      if ((entry.snapshot?.ahead ?? 0) > 0) return void (await this.push(entry.root));
+      return void vscode.window.showInformationMessage(t('save.nothing'));
+    }
+    let leaveOut: string[] = [];
+    const risky = looksSecret(changes);
+    if (risky.length) {
+      const out = t('save.leaveOut');
+      const keep = t('save.includeAnyway');
+      const choice = await vscode.window.showWarningMessage(t('save.secrets', listFiles(risky, 5)), { modal: true }, out, keep);
+      if (!choice) return;
+      if (choice === out) leaveOut = risky;
+    }
+    const saving = changes.filter((c) => !leaveOut.includes(c.path));
+    if (!saving.length) return void vscode.window.showInformationMessage(t('save.nothing'));
+    const message = (
+      await vscode.window.showInputBox({
+        title: t('save.title', saving.length),
+        prompt: t('save.prompt'),
+        value: suggestMessage(saving),
+        ignoreFocusOut: true,
+        validateInput: (v) => (v.trim() ? undefined : t('save.empty')),
+      })
+    )?.trim();
+    if (!message) return;
+    const r = await this.repos.withLock(entry.root, () => saveAll(entry.root, message, leaveOut));
+    this.log.appendLine(`[save] ${entry.name}: ${r.kind}`);
+    await this.repos.refresh(entry.root, { fetch: false, quiet: true });
+    if (r.kind === 'conflict') return void vscode.window.showWarningMessage(t('save.conflict'));
+    if (r.kind === 'nothing') return void vscode.window.showInformationMessage(t('save.nothing'));
+    if (r.kind === 'error') return showGitError(r.message, r.code);
+    await this.push(entry.root);
   }
 
   /** Can the pull that stopped at this repo's conflict be cancelled? (For the team view.) */

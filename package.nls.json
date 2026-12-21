@@ -70,5 +70,6 @@
   "cfg.updates.check": "Once a day, look on GitHub for a newer PushPug and offer to install it. Only for copies installed from a `.vsix` file; the Marketplace updates its own.",
   "cmd.gitlabSignIn": "Sign In to GitLab · ล็อกอิน GitLab",
   "cmd.gitlabSignOut": "Sign Out of GitLab · ออกจาก GitLab",
-  "cfg.gitlab.hosts": "GitLab servers whose name doesn't contain \"gitlab\", e.g. `git.example.com`. Projects there get pipeline results and merge requests like on gitlab.com (sign in with **PushPug: Sign In to GitLab**)."
+  "cfg.gitlab.hosts": "GitLab servers whose name doesn't contain \"gitlab\", e.g. `git.example.com`. Projects there get pipeline results and merge requests like on gitlab.com (sign in with **PushPug: Sign In to GitLab**).",
+  "cmd.saveAndSend": "Save My Work and Send · บันทึกงานแล้วส่ง"
 }

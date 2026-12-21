@@ -53,6 +53,7 @@ to fix it. It's made for people who are new to Git, and for everyone who'd rathe
 | **Pull in one click, lose nothing** | Their commits come in; your uncommitted work is set aside first and put back afterwards | Press **Pull in changes** in the alert, the status bar or My Team |
 | **Undo** | Changed your mind? Everything goes back as it was: commits, staged and unstaged changes, new files. A pull that stopped at a conflict can be cancelled the same way | Press **Undo** on the card, or run **PushPug: Undo Last Merge**, within 10 minutes. At a conflict: **Cancel the pull** |
 | **Conflicts explained** | The files that clash, what happened in plain words, and the buttons to fix it. Images and other binary files get **Use mine** or **Use teammate's** | Open **My Team** and press **Fix** next to each file, then **Finish merge** |
+| **Save & send in one click** | Pug writes a commit message for what you changed ("Update app.ts and login.ts"), commits everything and pushes it. New files that look like passwords or keys (`.env`, `id_rsa`, `*.pem`) are left out unless you say otherwise | Press **Save & send** in My Team, or run **PushPug: Save My Work and Send** |
 | **Push without surprises** | PushPug checks the remote first, so your push never runs into new code you haven't seen | Run **PushPug: Push (Check First)** |
 | **Test results from GitHub and GitLab** | A badge on the latest commits, yours and your teammates': running, passed or failed, from GitHub Actions or GitLab CI pipelines. **Why did it fail?** shows the end of the log | GitHub: press **Sign in with GitHub** in the setup wizard. GitLab: run **PushPug: Sign In to GitLab** |
 | **Pull requests made easy** | A branch for each task, a pull request (a merge request on GitLab) in one click, and a heads-up when it's merged or conflicts with main | Run **PushPug: Start New Task**, then press **Send for review** |
@@ -92,6 +93,7 @@ From then on:
 |---|---|
 | get your teammates' code | **Pull in changes**, in the alert, the status bar or My Team |
 | take that back | **Undo**, within 10 minutes |
+| save and send your work | **Save & send** in My Team (or **PushPug: Save My Work and Send**) |
 | send your commits | **PushPug: Push (Check First)** |
 | start something on its own branch | **PushPug: Start New Task**, then **Send for review** |
 | fix a conflict | open **My Team**: it lists the files and what to press ([details](#what-youll-see-and-what-to-do)) |
@@ -145,8 +147,8 @@ Pug shows you where things stand, so a glance is enough.
 <tr>
 <td align="center"><img src="docs/mascot/still/check.png" width="56" alt="Pug sniffing"></td>
 <td>You've finished something and want to share it</td>
-<td>Run <b>PushPug: Push (Check First)</b>. Or start with <b>PushPug: Start New Task</b> and press
-<b>Send for review</b> when you're done</td>
+<td>Press <b>Save &amp; send</b> in My Team: Pug writes the commit message, you press Enter, and it's committed and
+pushed. Or start with <b>PushPug: Start New Task</b> and press <b>Send for review</b> when you're done</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/mascot/still/pass.png" width="56" alt="Pug winking"></td>
@@ -617,6 +619,26 @@ Every situation has its own screen in **My Team**, and Pug's face matches it.
 **What it means:** you have everything your teammates pushed. The status bar shows **Up to date**.
 
 **What to do:** nothing — keep coding. PushPug keeps checking in the background.
+
+</td>
+</tr>
+
+<tr><td colspan="2"><h3>Files not sent yet</h3></td></tr>
+<tr>
+<td valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/team-save-dark.png">
+  <img src="docs/screenshots/en/team-save-light.png" width="230" alt="Three files not sent yet, with Save and send">
+</picture>
+</td>
+<td valign="top">
+
+**What it means:** you changed files that aren't committed and pushed yet.
+
+**What to do:** press **Save & send** when you're ready. Pug suggests a commit message from the files you changed
+(*Update app.ts and login.ts*, *Add 3 files in src/pages*); change it if you like and press Enter. PushPug commits
+every change (new files too, not ignored ones) and pushes the way **Push (Check First)** does. A new file that looks
+like a password or key is left out unless you press **Send them anyway**.
 
 </td>
 </tr>

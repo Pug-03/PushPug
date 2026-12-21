@@ -161,6 +161,12 @@
         "category": "PushPug"
       },
       {
+        "command": "pushpug.saveAndSend",
+        "title": "%cmd.saveAndSend%",
+        "category": "PushPug",
+        "icon": "$(cloud-upload)"
+      },
+      {
         "command": "pushpug.gitlabSignIn",
         "title": "%cmd.gitlabSignIn%",
         "category": "PushPug"

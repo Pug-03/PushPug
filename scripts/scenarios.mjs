@@ -127,6 +127,7 @@ const behindRepo = repo({ state: 'behind', behind: 3, recent, incoming: recent.f
 
 const views = {
   upToDate: { repos: [repo({})], selected: 0 },
+  save: { repos: [repo({ changed: 3 })], selected: 0 },
   behind: { repos: [behindRepo, repo({ root: '/Users/me/code/shop-api', name: 'shop-api' })], selected: 0 },
   pulling: { repos: [{ ...behindRepo, phase: 'pulling' }], selected: 0 },
   success: { repos: [repo({ lastResult: { kind: 'ok', pulled: 3, at: Date.now() + 3_600_000 } })], selected: 0 },
@@ -192,7 +193,7 @@ const english = (sc) => {
   if (out.view) out.view = JSON.parse(JSON.stringify(out.view));
   return out;
 };
-const README_SHOTS = ['team-upToDate', 'team-behind', 'team-pulling', 'team-success', 'team-undo', 'team-conflictMerge', 'team-conflictAutostash', 'team-conflictBinary', 'team-mergeReady', 'team-checks', 'team-error', 'team-noUpstream', 'team-noRepo', 'team-prUnsent', 'team-prOpen', 'team-prConflict', 'team-prMerged', 'wizard-1-welcome', 'wizard-5-frequency', 'wizard-6-github', 'settings-frequency', 'settings-notify'];
+const README_SHOTS = ['team-upToDate', 'team-save', 'team-behind', 'team-pulling', 'team-success', 'team-undo', 'team-conflictMerge', 'team-conflictAutostash', 'team-conflictBinary', 'team-mergeReady', 'team-checks', 'team-error', 'team-noUpstream', 'team-noRepo', 'team-prUnsent', 'team-prOpen', 'team-prConflict', 'team-prMerged', 'wizard-1-welcome', 'wizard-5-frequency', 'wizard-6-github', 'settings-frequency', 'settings-notify'];
 const readme = [...wizard, ...settingsPage, ...team]
   .filter((sc) => sc.lang === 'th' && README_SHOTS.some((n) => sc.name === `${n}-light` || sc.name === `${n}-dark`))
   .map((sc) => ({ ...english(sc), name: `en/${sc.name}` }))

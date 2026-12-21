@@ -35,6 +35,7 @@ type FromView =
   | { type: 'openUrl'; url: string }
   | { type: 'undo'; root: string }
   | { type: 'cancelPull'; root: string }
+  | { type: 'saveAndSend'; root: string }
   | { type: 'push'; root: string }
   | { type: 'pr'; root: string; act: 'startTask' | 'send' | 'updateFromMain' | 'finishTask' | 'openPr' }
   | { type: 'fullError'; text: string };
@@ -235,6 +236,9 @@ export class TeamViewProvider implements vscode.WebviewViewProvider {
         return;
       case 'cancelPull':
         await this.actions.cancelPull(m.root);
+        return;
+      case 'saveAndSend':
+        await this.actions.saveAndSend(m.root);
         return;
       case 'push':
         await this.actions.push(m.root);

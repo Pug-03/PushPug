@@ -255,5 +255,13 @@
   "Signed out of {0}. The token was removed from this computer.": "ออกจาก {0} แล้ว ลบ token ออกจากเครื่องแล้ว",
   "You're not signed in to GitLab.": "ยังไม่ได้ล็อกอิน GitLab",
   "Which GitLab server?": "GitLab เครื่องไหน?",
-  "The GitLab server's address, e.g. gitlab.com or gitlab.example.com": "ที่อยู่ของ GitLab เช่น gitlab.com หรือ gitlab.example.com"
+  "The GitLab server's address, e.g. gitlab.com or gitlab.example.com": "ที่อยู่ของ GitLab เช่น gitlab.com หรือ gitlab.example.com",
+  "Fix the conflicts first: a commit can't be saved in the middle of one.": "แก้จุดชนก่อนนะ ระหว่างที่มีจุดชนอยู่ยังบันทึก commit ไม่ได้",
+  "There's nothing new to save or send.": "ไม่มีงานใหม่ให้บันทึกหรือส่ง",
+  "These new files look like passwords or keys: {0}. Once they're sent, everyone with the project can read them. Leave them out?": "ไฟล์ใหม่พวกนี้ดูเหมือนรหัสผ่านหรือกุญแจ: {0} ถ้าส่งไปแล้ว ทุกคนที่มีโปรเจกต์จะอ่านได้ ไม่ส่งไฟล์พวกนี้ดีไหม?",
+  "Leave them out": "ไม่ส่งไฟล์พวกนี้",
+  "Send them anyway": "ส่งไปด้วย",
+  "Save {0} changed file(s) and send them": "บันทึก {0} ไฟล์ที่แก้แล้วส่ง",
+  "Pug wrote what changed. Edit it if you like, then press Enter: PushPug commits everything and pushes it.": "น้องหมาเขียนให้แล้วว่าแก้อะไรไป แก้ข้อความได้ตามใจ แล้วกด Enter: PushPug จะ commit ทั้งหมดแล้ว push ให้",
+  "Write a few words about what changed.": "เขียนสั้นๆ ว่าแก้อะไรไป"
 }

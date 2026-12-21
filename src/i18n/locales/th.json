@@ -537,5 +537,16 @@
   "gitlab.signOut.ok": "ออกจาก {0} แล้ว ลบ token ออกจากเครื่องแล้ว",
   "gitlab.signOut.none": "ยังไม่ได้ล็อกอิน GitLab",
   "gitlab.pickHost": "GitLab เครื่องไหน?",
-  "gitlab.hostPrompt": "ที่อยู่ของ GitLab เช่น gitlab.com หรือ gitlab.example.com"
+  "gitlab.hostPrompt": "ที่อยู่ของ GitLab เช่น gitlab.com หรือ gitlab.example.com",
+  "save.conflict": "แก้จุดชนก่อนนะ ระหว่างที่มีจุดชนอยู่ยังบันทึก commit ไม่ได้",
+  "save.nothing": "ไม่มีงานใหม่ให้บันทึกหรือส่ง",
+  "save.secrets": "ไฟล์ใหม่พวกนี้ดูเหมือนรหัสผ่านหรือกุญแจ: {0} ถ้าส่งไปแล้ว ทุกคนที่มีโปรเจกต์จะอ่านได้ ไม่ส่งไฟล์พวกนี้ดีไหม?",
+  "save.leaveOut": "ไม่ส่งไฟล์พวกนี้",
+  "save.includeAnyway": "ส่งไปด้วย",
+  "save.title": "บันทึก {0} ไฟล์ที่แก้แล้วส่ง",
+  "save.prompt": "น้องหมาเขียนให้แล้วว่าแก้อะไรไป แก้ข้อความได้ตามใจ แล้วกด Enter: PushPug จะ commit ทั้งหมดแล้ว push ให้",
+  "save.empty": "เขียนสั้นๆ ว่าแก้อะไรไป",
+  "wv.team.save.title": "{0} ไฟล์ยังไม่ได้ส่ง",
+  "wv.team.save.hint": "น้องหมาเขียนข้อความให้ commit ให้ แล้วส่งให้ในทีเดียว",
+  "wv.team.save.btn": "บันทึกแล้วส่ง"
 }
