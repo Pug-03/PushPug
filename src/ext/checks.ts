@@ -77,6 +77,7 @@ export class ChecksWatcher implements vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<void>();
   readonly onDidChange = this.emitter.event;
   private timer: NodeJS.Timeout | undefined;
+  private disposed = false;
   private token: string | undefined;
   signedIn = false;
   /** Set by the extension: pull / reveal the team view on a repo. */
@@ -172,9 +173,8 @@ export class ChecksWatcher implements vscode.Disposable {
     const { slug } = await this.repoInfo(entry.root);
     if (!slug) return undefined;
     await this.onCheck(entry);
-    const evs = await Promise.race([this.tracker.tick(), new Promise<TrackerEvent[]>((r) => setTimeout(() => r([]), 3000))]);
-    // Handled in the background: the alert above shows first, a finished result follows it.
-    void this.handle(evs).then(() => this.schedule());
+    // The alert waits 3 s at most; a later answer is still handled (tick() only reports each result once).
+    await Promise.race([this.tick(), new Promise((r) => setTimeout(r, 3000))]);
     const s = this.tracker.summary(sha);
     if (!s) return undefined;
     if (s.state === 'pending') return t('checks.line.pending');
@@ -185,20 +185,24 @@ export class ChecksWatcher implements vscode.Disposable {
 
   private schedule(): void {
     clearTimeout(this.timer);
+    if (this.disposed) return; // an answer from GitHub can arrive after closing
     const d = this.tracker.nextDelay();
     if (d === null) return;
     this.timer = setTimeout(() => void this.tick(), d);
   }
 
   private async tick(): Promise<void> {
-    try {
-      await this.handle(await this.tracker.tick());
-    } catch (e) {
-      this.log.appendLine(`[checks] ${e}`);
+    const failed = (e: unknown) => this.log.appendLine(`[checks] ${e}`);
+    const events = await this.tracker.tick().catch((e): TrackerEvent[] => (failed(e), []));
+    for (const ev of events) {
+      const head = ev.type === 'result' || ev.type === 'recovered' ? this.heads.get(ev.repo) : undefined;
+      if (head && 'sha' in ev && head.sha === ev.sha) head.finishedAt = Date.now();
     }
     this.updateItem();
     this.emitter.fire();
     this.schedule();
+    // Last and not awaited: it waits for the user to answer pop-ups.
+    void this.handle(events).catch(failed);
   }
 
   private allows(mine: boolean): boolean {
@@ -224,8 +228,6 @@ export class ChecksWatcher implements vscode.Disposable {
     const s = ev.summary;
     this.log.appendLine(`[checks] ${ev.sha.slice(0, 7)} ${s.state} (${s.passed}/${s.total})`);
     if (!ev.meta.head) return;
-    const h = this.heads.get(ev.repo);
-    if (h && h.sha === ev.sha) h.finishedAt = Date.now();
     const entry = this.entryOf(ev.repo);
     if (!entry || !this.allows(ev.meta.mine)) return;
     const branch = ev.meta.branch;
@@ -292,10 +294,10 @@ export class ChecksWatcher implements vscode.Disposable {
     if (this.context.globalState.get<boolean>(AUTH_ASKED_KEY)) return;
     await this.context.globalState.update(AUTH_ASKED_KEY, true);
     const yes = t('checks.auth.signIn');
-    const choice = await vscode.window.showInformationMessage(t('checks.auth.ask'), yes, t('checks.auth.no'));
-    if (choice === yes) {
-      if (await this.signIn()) return;
-    }
+    const no = t('checks.auth.no');
+    const choice = await vscode.window.showInformationMessage(t('checks.auth.ask'), yes, no);
+    if (choice === yes) await this.signIn();
+    if (choice !== no) return;
     await saveSettings({ actionsEnabled: false });
     void vscode.window.showInformationMessage(t('checks.auth.off'));
   }
@@ -364,6 +366,7 @@ export class ChecksWatcher implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposed = true;
     clearTimeout(this.timer);
     this.item.dispose();
     this.emitter.dispose();

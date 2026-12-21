@@ -41,7 +41,7 @@
   "cfg.hours.start": "Start of the checking hours (HH:MM, 24-hour).",
   "cfg.hours.end": "End of the checking hours (HH:MM, 24-hour). Can be earlier than the start for overnight hours.",
   "cfg.actions.enabled": "Report GitHub checks (Actions and other checks) for each commit: after your pushes and your teammates', in the status bar and in My Team. Uses VS Code's GitHub sign-in.",
-  "cfg.actions.interval": "Seconds between GitHub Actions checks while a run is in progress (10–120). Without a GitHub sign-in, at most once a minute.",
+  "cfg.actions.interval": "Seconds between GitHub Actions checks while a run is in progress (10–120). Values under 20 count as 20. Needs a GitHub sign-in.",
   "cfg.avatars": "Show commit authors' GitHub profile pictures in My Team. Pictures load from GitHub (`avatars.githubusercontent.com`); for authors without a GitHub noreply address PushPug asks the GitHub API once per new upstream commit.",
   "cmd.push": "Push (Check First) · push แบบเช็กก่อน",
   "cmd.undoMerge": "Undo Last Merge · ย้อนการรวมเมื่อกี้",

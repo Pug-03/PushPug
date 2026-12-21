@@ -118,12 +118,15 @@ export function parseStatuses(json: unknown): CheckItem[] {
   }));
 }
 
-/** Skipped, neutral and cancelled checks don't count as failures. */
+/**
+ * Skipped, neutral and cancelled checks don't count as failures. When nothing passed
+ * and something was cancelled there is no verdict at all: "none", not a pass.
+ */
 export function summarize(items: CheckItem[]): CheckSummary {
   const failed = items.filter((i) => i.state === 'failure');
   const pending = items.filter((i) => i.state === 'pending').length;
   const passed = items.filter((i) => i.state === 'success').length;
-  const state: Overall = items.length === 0 ? 'none' : pending ? 'pending' : failed.length ? 'failure' : 'success';
+  const state: Overall = items.length === 0 ? 'none' : pending ? 'pending' : failed.length ? 'failure' : !passed && items.some((i) => i.state === 'cancelled') ? 'none' : 'success';
   const order: Record<CheckState, number> = { failure: 0, pending: 1, cancelled: 2, success: 3, skipped: 4 };
   const sorted = [...items].sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));
   return { state, total: items.filter((i) => i.state !== 'skipped').length, passed, pending, failed, items: sorted };

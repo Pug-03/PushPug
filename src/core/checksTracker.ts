@@ -1,6 +1,7 @@
 // Follows the checks of a few commits until they finish, then says what
 // happened. Polls only while something is still pending, slows down when the
-// rate limit runs low, and remembers finished results (they never change).
+// rate limit runs low, and remembers finished results. Only a failed branch tip
+// is looked at again now and then: someone may re-run it.
 // No `vscode` import; the extension drives it with a timer, tests with a fake clock.
 import { fetchChecks, type CheckSummary, type Requester } from './checks';
 
@@ -8,6 +9,9 @@ import { fetchChecks, type CheckSummary, type Requester } from './checks';
 export const APPEAR_WINDOW_MS = 3 * 60_000;
 /** Below this many API calls left, poll four times slower. */
 export const LOW_RATE = 50;
+
+/** How often a failed branch tip is asked about again. */
+export const RECHECK_FAILED_MS = 5 * 60_000;
 
 export interface WatchMeta {
   /** Pushed by the user (their e-mail), not a teammate. */
@@ -27,7 +31,8 @@ interface Entry {
   sawPending: boolean;
   firstSeen: number;
   nextAt: number;
-  reported: boolean;
+  /** The last result that was announced. */
+  reported?: 'success' | 'failure';
 }
 
 export type TrackerEvent =
@@ -37,10 +42,14 @@ export type TrackerEvent =
   | { type: 'needsAuth' }
   | { type: 'rateLimited'; resetAt?: number };
 
+const branchKey = (repo: string, branch: string) => `${repo}\n${branch}`;
+
 export class ChecksTracker {
   private readonly entries = new Map<string, Entry>();
-  /** Last finished result of each branch tip, per repo: { sha, state }. */
+  /** Last finished result of each branch's tip. */
   private readonly lastHead = new Map<string, { sha: string; state: string }>();
+  /** Newest branch tip per repo. */
+  private readonly tips = new Map<string, { sha: string; branch: string }>();
   private blockedUntil = 0;
   private slow = false;
   private authAsked = false;
@@ -60,26 +69,36 @@ export class ChecksTracker {
   /** Start following a commit (no-op for non-GitHub remotes: slug null). */
   watch(repo: string, slug: string | null, sha: string, meta: WatchMeta): void {
     if (!slug) return;
+    if (meta.head) this.tips.set(repo, { sha, branch: meta.branch });
     const e = this.entries.get(sha);
     if (e) {
-      e.meta = { ...e.meta, ...meta, head: e.meta.head || meta.head };
+      // The same project can be open twice: the one on this branch is told about it, the other only lists the commit.
+      if (meta.head) Object.assign(e, { repo, slug, meta });
+      if (meta.head && e.reported) this.remember(sha, e.reported);
       return;
     }
-    this.entries.set(sha, { repo, slug, sha, meta, sawPending: false, firstSeen: this.now(), nextAt: 0, reported: false });
+    this.entries.set(sha, { repo, slug, sha, meta, sawPending: false, firstSeen: this.now(), nextAt: 0 });
   }
 
   summary(sha: string): CheckSummary | undefined {
     return this.entries.get(sha)?.summary;
   }
 
-  /** Forget commits no longer shown, except finished ones (cheap to keep). */
-  prune(keep: Set<string>): void {
-    for (const [sha, e] of this.entries) if (!keep.has(sha) && e.summary?.state !== 'success' && e.summary?.state !== 'failure') this.entries.delete(sha);
+  /** A repo whose branch is at this commit now. The same project can be open twice. */
+  private onTip(e: Entry): { repo: string; branch: string } | undefined {
+    const at = [...this.tips].filter(([, tip]) => tip.sha === e.sha).map(([repo, tip]) => ({ repo, branch: tip.branch }));
+    return at.find((t) => t.repo === e.repo) ?? at[0];
+  }
+
+  private remember(sha: string, state: string): void {
+    for (const [repo, tip] of this.tips) if (tip.sha === sha) this.lastHead.set(branchKey(repo, tip.branch), { sha, state });
   }
 
   private needsFetch(e: Entry): boolean {
     if (!e.summary) return true;
     if (e.summary.state === 'pending') return true;
+    // Failed, or a re-run of it was cancelled: someone may run it again.
+    if (e.reported === 'failure' && e.summary.state !== 'success') return !!this.onTip(e);
     return e.summary.state === 'none' && this.now() - e.firstSeen < APPEAR_WINDOW_MS;
   }
 
@@ -132,22 +151,34 @@ export class ChecksTracker {
       if (r.remaining !== undefined && r.remaining <= 1 && r.resetAt) this.blockedUntil = r.resetAt;
       const before = e.summary?.state;
       e.summary = r.summary;
-      e.nextAt = now + this.interval();
       const state = r.summary.state;
+      // It may have been the tip when it was first seen, and an older commit by now.
+      const tip = this.onTip(e);
+      const repo = tip?.repo ?? e.repo;
+      const branch = tip?.branch ?? e.meta.branch;
+      const meta = { ...e.meta, head: !!tip, branch };
+      e.nextAt = now + (state === 'failure' || (state === 'none' && e.reported) ? Math.max(RECHECK_FAILED_MS, this.interval()) : this.interval());
       if (state === 'pending') {
-        if (!e.sawPending) events.push({ type: 'pending', repo: e.repo, sha: e.sha, summary: r.summary, meta: e.meta });
+        if (!e.sawPending) events.push({ type: 'pending', repo, sha: e.sha, summary: r.summary, meta });
         e.sawPending = true;
         continue;
       }
+      if (e.reported === 'failure' && state === 'success') {
+        // The same commit, re-run.
+        e.reported = state;
+        if (!meta.head) continue;
+        this.remember(e.sha, state);
+        events.push({ type: 'recovered', repo, sha: e.sha, summary: r.summary, meta, previousSha: e.sha });
+      }
       if ((state === 'success' || state === 'failure') && !e.reported && before !== state) {
-        e.reported = true;
-        events.push({ type: 'result', repo: e.repo, sha: e.sha, summary: r.summary, meta: e.meta, wasPending: e.sawPending });
-        if (e.meta.head) {
-          const prev = this.lastHead.get(e.repo);
+        e.reported = state;
+        events.push({ type: 'result', repo, sha: e.sha, summary: r.summary, meta, wasPending: e.sawPending });
+        if (meta.head) {
+          const prev = this.lastHead.get(branchKey(repo, branch));
           if (prev && prev.sha !== e.sha && prev.state === 'failure' && state === 'success') {
-            events.push({ type: 'recovered', repo: e.repo, sha: e.sha, summary: r.summary, meta: e.meta, previousSha: prev.sha });
+            events.push({ type: 'recovered', repo, sha: e.sha, summary: r.summary, meta, previousSha: prev.sha });
           }
-          this.lastHead.set(e.repo, { sha: e.sha, state });
+          this.remember(e.sha, state);
         }
       }
     }

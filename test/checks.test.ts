@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { summarize, parseCheckRuns, parseStatuses, fetchChecks, explainFailure, tailLog, fetchFailureDetail, type ApiResponse, type Requester } from '../src/core/checks';
-import { ChecksTracker, type WatchMeta } from '../src/core/checksTracker';
+import { ChecksTracker, RECHECK_FAILED_MS, type WatchMeta } from '../src/core/checksTracker';
 import { githubSlug } from '../src/core/ciRuns';
 import { isQuiet } from '../src/core/quiet';
 
@@ -91,6 +91,11 @@ describe('check results', () => {
   });
 
   test('no checks at all', () => assert.equal(summarize([]).state, 'none'));
+
+  test('nothing passed and something was cancelled: no verdict, not a pass', () => {
+    const s = summarize(parseCheckRuns({ check_runs: [{ id: 1, name: 'Test', status: 'completed', conclusion: 'cancelled' }, { id: 2, name: 'Deploy', status: 'completed', conclusion: 'skipped' }] }));
+    assert.equal(s.state, 'none');
+  });
 });
 
 describe('following a commit until its checks finish', () => {
@@ -165,6 +170,127 @@ describe('following a commit until its checks finish', () => {
     assert.deepEqual(evs.map((e) => e.type), ['result', 'recovered']);
     const rec = evs[1];
     if (rec.type === 'recovered') assert.equal(rec.previousSha, 'bad');
+  });
+
+  test('a failed tip is looked at again now and then: re-run and passed is "fixed"', async () => {
+    const gh = fakeGitHub();
+    const c = clock();
+    const tr = new ChecksTracker(gh.request, c.now);
+    gh.state.runs.set('abc', [{ name: 'Test', conclusion: 'failure' }]);
+    tr.watch('repo', 'a/b', 'abc', meta());
+    await tr.tick();
+    assert.equal(tr.nextDelay(), RECHECK_FAILED_MS);
+    c.advance(RECHECK_FAILED_MS);
+    assert.deepEqual(await tr.tick(), [], 'still failed: nothing new to say');
+    gh.state.runs.set('abc', [{ name: 'Test', id: 9, status: 'in_progress' }]);
+    c.advance(RECHECK_FAILED_MS);
+    await tr.tick();
+    gh.state.runs.set('abc', [{ name: 'Test', id: 9 }]);
+    c.advance(20_000);
+    assert.deepEqual((await tr.tick()).map((e) => e.type), ['recovered']);
+    assert.equal(tr.summary('abc')?.state, 'success');
+    assert.equal(tr.nextDelay(), null);
+  });
+
+  test('re-run, cancelled, re-run and passed; and a commit that failed before it was the tip', async () => {
+    const gh = fakeGitHub();
+    const c = clock();
+    const tr = new ChecksTracker(gh.request, c.now);
+    gh.state.runs.set('abc', [{ name: 'Test', conclusion: 'failure' }]);
+    tr.watch('repo', 'a/b', 'abc', meta({ head: false }));
+    await tr.tick();
+    tr.watch('repo', 'a/b', 'abc', meta());
+    gh.state.runs.set('abc', [{ name: 'Test', id: 8, conclusion: 'cancelled' }]);
+    c.advance(RECHECK_FAILED_MS);
+    assert.deepEqual(await tr.tick(), []);
+    assert.equal(tr.nextDelay(), RECHECK_FAILED_MS);
+    gh.state.runs.set('abc', [{ name: 'Test', id: 9 }]);
+    c.advance(RECHECK_FAILED_MS);
+    assert.deepEqual((await tr.tick()).map((e) => e.type), ['recovered']);
+  });
+
+  test('an older failed commit is left alone once there is a newer tip', async () => {
+    const gh = fakeGitHub();
+    const tr = new ChecksTracker(gh.request, clock().now);
+    gh.state.runs.set('old', [{ name: 'Test', conclusion: 'failure' }]);
+    gh.state.runs.set('new', [{ name: 'Test' }]);
+    tr.watch('repo', 'a/b', 'old', meta());
+    await tr.tick();
+    tr.watch('repo', 'a/b', 'new', meta());
+    await tr.tick();
+    assert.equal(tr.nextDelay(), null);
+  });
+
+  test('only the branch tip can break or fix a branch', async () => {
+    const gh = fakeGitHub();
+    const c = clock();
+    const tr = new ChecksTracker(gh.request, c.now);
+    const look = async () => {
+      c.advance(20_000);
+      return (await tr.tick()).flatMap((e) => ('sha' in e ? [`${e.type} ${e.sha} ${e.meta.head ? 'tip' : 'older'}`] : []));
+    };
+    const started = (sha: string, branch = 'main') => {
+      gh.state.runs.set(sha, [{ name: 'Test', status: 'in_progress' }]);
+      tr.watch('repo', 'a/b', sha, meta({ branch }));
+    };
+    const ends = (sha: string, conclusion: string) => gh.state.runs.set(sha, [{ name: 'Test', conclusion }]);
+    started('A');
+    await look();
+    started('B');
+    ends('B', 'failure');
+    assert.deepEqual(await look(), ['result B tip']);
+    ends('A', 'success');
+    assert.deepEqual(await look(), ['result A older'], 'B is still broken');
+    started('C');
+    await look();
+    started('D');
+    ends('D', 'success');
+    assert.deepEqual(await look(), ['result D tip', 'recovered D tip']);
+    ends('C', 'failure');
+    await look();
+    started('E');
+    ends('E', 'success');
+    assert.deepEqual(await look(), ['result E tip'], 'D was fine');
+    started('F', 'task');
+    ends('F', 'failure');
+    await look();
+    started('G', 'main');
+    ends('G', 'success');
+    assert.deepEqual(await look(), ['result G tip'], 'another branch was broken');
+  });
+
+  test('the same project open twice: the one on the branch counts, the other only lists the commit', async () => {
+    for (const order of [['main', 'task'], ['task', 'main']]) {
+      const gh = fakeGitHub();
+      gh.state.runs.set('A', [{ name: 'Test', conclusion: 'failure' }]);
+      const tr = new ChecksTracker(gh.request, clock().now);
+      for (const repo of order) tr.watch(repo, 'a/b', 'A', meta({ head: repo === 'main', branch: `origin/${repo}` }));
+      const events = (await tr.tick()).filter((e) => e.type === 'result');
+      assert.deepEqual(events.map((e) => 'meta' in e && [e.repo, e.meta.head, e.meta.branch]), [['main', true, 'origin/main']]);
+    }
+  });
+
+  test('two clones on the same commit: either can move on, and both hear the end of it', async () => {
+    const gh = fakeGitHub();
+    const c = clock();
+    const tr = new ChecksTracker(gh.request, c.now);
+    const on = (repo: string, sha: string) => tr.watch(repo, 'a/b', sha, meta());
+    const look = async () => {
+      c.advance(20_000);
+      return (await tr.tick()).flatMap((e) => ('sha' in e ? [`${e.type} ${e.repo} ${e.sha} ${e.meta.head}`] : []));
+    };
+    gh.state.runs.set('bad', [{ name: 'Test', status: 'in_progress' }]);
+    on('one', 'bad');
+    on('two', 'bad');
+    await look();
+    gh.state.runs.set('other', [{ name: 'Test' }]);
+    on('two', 'other');
+    gh.state.runs.set('bad', [{ name: 'Test', conclusion: 'failure' }]);
+    assert.ok((await look()).includes('result one bad true'), 'one is still on it');
+    on('two', 'bad');
+    gh.state.runs.set('good', [{ name: 'Test' }]);
+    on('one', 'good');
+    assert.ok((await look()).includes('recovered one good true'));
   });
 
   test('not signed in: no API calls, one request to sign in', async () => {
