@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
-import { makeTeam, write, commitAll, commitAndPush, type Team } from './helpers';
+import { makeTeam, write, read, commitAll, commitAndPush, type Team } from './helpers';
 import { git } from '../src/git/exec';
 import { findRepoRoot } from '../src/git/repo';
 import { SharedStore } from '../src/core/storage';
@@ -411,6 +411,29 @@ describe('pulling', () => {
     assert.match(texts().at(-1)!, /#7/);
     await prs.idle();
     prs.dispose();
+  });
+
+  test('"Cancel the pull" on a conflict puts everything back, and "Undo Last Merge" does the same', async () => {
+    const t = await team();
+    write(t.alice, 'app.txt', 'A\n');
+    await commitAndPush(t.alice, 'a');
+    write(t.bob, 'app.txt', 'B\n');
+    const repos = manager(t.root);
+    await repos.discover();
+    await settled(repos);
+    const actions = new Actions(repos, { clear() {} } as any, log);
+    stub.shown.length = 0;
+    let offered: string[] = [];
+    stub.hooks.answer = (_text: string, buttons: string[]) => ((offered = buttons), undefined);
+    assert.equal((await actions.pull(t.root))?.kind, 'autostashConflict');
+    await sleep(5);
+    assert.ok(offered.includes('Cancel the pull'), 'the conflict pop-up offers it');
+    assert.equal(actions.canCancel(t.root), true);
+    await actions.undo(t.root);
+    assert.equal(read(t.bob, 'app.txt'), 'B\n');
+    assert.equal((await git(t.bob, ['status', '--porcelain'])).trim(), 'M app.txt');
+    assert.equal(actions.canCancel(t.root), false);
+    assert.match(texts().at(-1)!, /back to how it was before the pull/);
   });
 
   test('an old "Finish merge" button says nothing while uncommitted work conflicts', async () => {

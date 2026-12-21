@@ -837,6 +837,21 @@
   background: var(--pp-surface);
   animation: ck-open var(--pp-mid) var(--pp-ease-out);
 }
+/* After a conflict's files and help: start over instead (cancel the pull). Wraps in a narrow side bar. */
+.cancel-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-s3);
+  margin-top: var(--pp-s3);
+  padding: var(--pp-s3);
+  border-radius: var(--pp-r-md);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+}
+.cancel-card .undo-text {
+  flex-basis: 12em;
+}
 .undo-text {
   flex: 1;
   min-width: 0;

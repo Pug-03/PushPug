@@ -234,5 +234,12 @@
   "Install update": "อัปเดตเลย",
   "What's new": "มีอะไรใหม่",
   "Skip this version": "ข้ามเวอร์ชันนี้",
-  "Reload now": "รีโหลดเลย"
+  "Reload now": "รีโหลดเลย",
+  "Cancel the pull": "ยกเลิกการดึง",
+  "Cancelled — your project is back to how it was before the pull, uncommitted work included. Pull again whenever you're ready.": "ยกเลิกแล้ว โปรเจกต์กลับไปเหมือนก่อนดึง รวมถึงงานที่ยังไม่ commit พร้อมเมื่อไหร่ค่อยดึงใหม่",
+  "You've already edited {0} since the pull. Cancel anyway? Those edits are thrown away; everything else goes back to how it was before the pull.": "คุณแก้ {0} ไปแล้วหลังดึงโค้ด จะยกเลิกเลยไหม ส่วนที่แก้จะถูกทิ้ง ที่เหลือกลับไปเหมือนก่อนดึง",
+  "Throw away and cancel": "ทิ้งแล้วยกเลิก",
+  "You've changed other files since the pull, so cancelling now could lose that work. Nothing was changed. Fix the conflicts and finish the merge instead.": "คุณแก้ไฟล์อื่นไปแล้วหลังดึงโค้ด ถ้ายกเลิกตอนนี้งานนั้นอาจหาย เลยไม่ได้เปลี่ยนอะไร แก้จุดชนแล้วกดรวมให้เสร็จแทนนะ",
+  "That conflict isn't there any more, so there's nothing to cancel.": "จุดชนนั้นไม่อยู่แล้ว เลยไม่มีอะไรให้ยกเลิก",
+  "That pull was made on {0}. Switch back to {0} first, then cancel it. Nothing was changed.": "การดึงครั้งนั้นอยู่บน {0} สลับกลับไป {0} ก่อนแล้วค่อยยกเลิก ตอนนี้ยังไม่ได้เปลี่ยนอะไร"
 }

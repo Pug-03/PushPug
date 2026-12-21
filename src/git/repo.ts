@@ -235,11 +235,11 @@ export async function checkRepo(root: string, opts: CheckOptions = {}): Promise<
 
 export type PullResult =
   /** `stashKept`: git couldn't put the uncommitted work back; it's in the top stash entry.
-   *  `alreadyHere`: new files that were on disk, untracked, with the same content. */
+   *  `alreadyHere` (also after a conflict): new files that were on disk, untracked, with the same content. */
   | { kind: 'ok'; pulled: number; files: string[]; autostashed: boolean; stashKept?: boolean; alreadyHere?: string[] }
   | { kind: 'upToDate' }
-  | { kind: 'mergeConflict'; files: string[]; mergeAutostash: boolean }
-  | { kind: 'autostashConflict'; files: string[]; stashSha: string }
+  | { kind: 'mergeConflict'; files: string[]; mergeAutostash: boolean; alreadyHere?: string[] }
+  | { kind: 'autostashConflict'; files: string[]; stashSha: string; alreadyHere?: string[] }
   | { kind: 'blocked'; conflict: ConflictState }
   | { kind: 'noUpstream' }
   | { kind: 'detached' }
@@ -435,7 +435,8 @@ async function mergeWith(root: string, other: string | null, opts: GitOptions): 
     await keepUntracked(root, untrackedHere, before, opts);
     await keepDeleted(root, deleted.gone, opts);
   }
-  return result.kind === 'ok' && inTheWay.same.length ? { ...result, alreadyHere: inTheWay.same } : result;
+  const tookOver = result.kind === 'ok' || result.kind === 'mergeConflict' || result.kind === 'autostashConflict';
+  return tookOver && inTheWay.same.length ? { ...result, alreadyHere: inTheWay.same } : result;
 }
 
 interface MergeContext {

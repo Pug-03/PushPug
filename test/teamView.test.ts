@@ -123,6 +123,15 @@ describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
     assert.equal(await page.locator('.help').count(), 1);
   });
 
+  test('a pull that stopped at a conflict can be cancelled, only when PushPug made it', async () => {
+    const conflict = { kind: 'merge', files: ['a.txt'], pick: [] };
+    await open(repo({ state: 'conflict', conflict }));
+    assert.equal(await page.getByRole('button', { name: 'Cancel the pull' }).count(), 0);
+    await send({ repos: [repo({ state: 'conflict', conflict, canCancel: true })], selected: 0 });
+    await page.getByRole('button', { name: 'Cancel the pull' }).click();
+    assert.deepEqual(await posted(), [{ type: 'cancelPull', root: '/r' }]);
+  });
+
   test('only files to pick: no Merge Editor button and no help card', async () => {
     await open(repo({ state: 'conflict', conflict: { kind: 'merge', files: ['.DS_Store'], pick: [{ file: '.DS_Store', reason: 'binary', choices: both('mine', 'team') }] } }));
     assert.equal(await page.getByRole('button', { name: 'Open Merge Editor' }).count(), 0);

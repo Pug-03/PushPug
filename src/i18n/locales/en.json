@@ -513,5 +513,15 @@
   "wv.set.wf.direct": "Straight to main",
   "wv.set.wf.directHint": "Push; no pull request reminders",
   "wv.set.wf.pr": "Always a pull request",
-  "wv.set.wf.prHint": "Moved to a task branch for review"
+  "wv.set.wf.prHint": "Moved to a task branch for review",
+  "btn.cancelPull": "Cancel the pull",
+  "cancel.ok": "Cancelled — your project is back to how it was before the pull, uncommitted work included. Pull again whenever you're ready.",
+  "cancel.edited": "You've already edited {0} since the pull. Cancel anyway? Those edits are thrown away; everything else goes back to how it was before the pull.",
+  "cancel.discard": "Throw away and cancel",
+  "cancel.changed": "You've changed other files since the pull, so cancelling now could lose that work. Nothing was changed. Fix the conflicts and finish the merge instead.",
+  "cancel.gone": "That conflict isn't there any more, so there's nothing to cancel.",
+  "cancel.otherBranch": "That pull was made on {0}. Switch back to {0} first, then cancel it. Nothing was changed.",
+  "wv.team.cancel.title": "Rather start over?",
+  "wv.team.cancel.hint": "Cancel the pull: everything goes back to how it was before, uncommitted work included.",
+  "wv.team.cancel.btn": "Cancel the pull"
 }

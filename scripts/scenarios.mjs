@@ -131,11 +131,11 @@ const views = {
   pulling: { repos: [{ ...behindRepo, phase: 'pulling' }], selected: 0 },
   success: { repos: [repo({ lastResult: { kind: 'ok', pulled: 3, at: Date.now() + 3_600_000 } })], selected: 0 },
   conflictMerge: {
-    repos: [repo({ state: 'conflict', conflict: { kind: 'merge', files: ['src/pages/Login.tsx', 'src/api/client.ts'], pick: [] } })],
+    repos: [repo({ state: 'conflict', canCancel: true, conflict: { kind: 'merge', files: ['src/pages/Login.tsx', 'src/api/client.ts'], pick: [] } })],
     selected: 0,
   },
   conflictAutostash: {
-    repos: [repo({ state: 'conflict', conflict: { kind: 'autostash', files: ['src/pages/Login.tsx'], pick: [] } })],
+    repos: [repo({ state: 'conflict', canCancel: true, conflict: { kind: 'autostash', files: ['src/pages/Login.tsx'], pick: [] } })],
     selected: 0,
   },
   conflictBinary: {

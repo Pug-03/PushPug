@@ -51,7 +51,7 @@ to fix it. It's made for people who are new to Git, and for everyone who'd rathe
 |---|---|---|
 | **Know the moment they push** | An alert in VS Code or a desktop notification saying who pushed what. The status bar turns yellow, and **Same file as you** warns you when they changed a file you're editing | Nothing to do: it's on from the start. Alerts while VS Code is closed are a choice in the setup wizard (macOS, Windows) |
 | **Pull in one click, lose nothing** | Their commits come in; your uncommitted work is set aside first and put back afterwards | Press **Pull in changes** in the alert, the status bar or My Team |
-| **Undo** | Changed your mind? Everything goes back as it was: commits, staged and unstaged changes, new files | Press **Undo** on the card, or run **PushPug: Undo Last Merge**, within 10 minutes |
+| **Undo** | Changed your mind? Everything goes back as it was: commits, staged and unstaged changes, new files. A pull that stopped at a conflict can be cancelled the same way | Press **Undo** on the card, or run **PushPug: Undo Last Merge**, within 10 minutes. At a conflict: **Cancel the pull** |
 | **Conflicts explained** | The files that clash, what happened in plain words, and the buttons to fix it. Images and other binary files get **Use mine** or **Use teammate's** | Open **My Team** and press **Fix** next to each file, then **Finish merge** |
 | **Push without surprises** | PushPug checks the remote first, so your push never runs into new code you haven't seen | Run **PushPug: Push (Check First)** |
 | **Test results from GitHub** | A badge on the latest commits, yours and your teammates': running, passed or failed | Press **Sign in with GitHub** in the setup wizard |
@@ -139,7 +139,7 @@ Pug shows you where things stand, so a glance is enough.
 <td align="center"><img src="docs/mascot/still/conflict.png" width="56" alt="Pug puzzled"></td>
 <td>A conflict: you and a teammate changed the same lines</td>
 <td>In <b>My Team</b>, press <b>Fix</b> next to each file, then <b>Finish merge</b>
-(<a href="#what-youll-see-and-what-to-do">step by step</a>)</td>
+(<a href="#what-youll-see-and-what-to-do">step by step</a>). Or press <b>Cancel the pull</b> to start over</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/mascot/still/check.png" width="56" alt="Pug sniffing"></td>
@@ -703,6 +703,10 @@ Undo is for pulls that merged without conflicts, and only until VS Code is reloa
    and **stage** it (＋ in Source Control).
 4. When every file is done, press **Finish merge**.
 
+**Rather start over?** Press **Cancel the pull** under the files (or run **PushPug: Undo Last Merge**): everything goes
+back to how it was before the pull, uncommitted work included. If you already edited one of the files, PushPug asks
+first; if you changed other files since, it cancels nothing.
+
 </td>
 </tr>
 
@@ -722,7 +726,7 @@ of your work is kept until you're done.
 **What to do:** fix each file the same way — but here **Current** is your teammate's code and **Incoming** is
 *your* uncommitted work (PushPug's help card says so). Then **stage** the files (＋ in Source Control).
 PushPug removes the backup by itself. If you kept your teammate's version of any file, the backup stays in case you
-want your work back (`git stash list` shows it as *autostash*).
+want your work back (`git stash list` shows it as *autostash*). Or press **Cancel the pull** to start over, as above.
 
 </td>
 </tr>

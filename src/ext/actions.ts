@@ -7,7 +7,7 @@ import type { Alerts } from './alerts';
 import { ConflictFiles } from './conflictFiles';
 import { showGitError } from './gitErrors';
 import { t } from './l10n';
-import { captureBeforePull, finishUndoRecord, undoMerge, safePush, UNDO_WINDOW_MS, type PushResult, type UndoRecord } from '../git/safety';
+import { captureBeforePull, captureConflict, cancelPull, finishUndoRecord, undoMerge, safePush, UNDO_WINDOW_MS, type BeforePull, type PushResult, type UndoRecord } from '../git/safety';
 import { isProtectedRejection, isRejected } from '../git/branches';
 
 /** User-facing commands: pull, open conflicts, finish merge. */
@@ -53,6 +53,7 @@ export class Actions {
       if (r.kind === 'ok' && before) undo = await finishUndoRecord(target, { ...before, alreadyHere: r.alreadyHere }).catch(() => null);
       // Only a pull that merged something replaces the undo; an up-to-date or failed one keeps the earlier undo.
       if (r.kind === 'ok') entry.undo = undo ?? undefined;
+      await this.rememberConflict(entry, before, r, '@{u}');
       return r;
     });
     if (result.kind === 'ok' || result.kind === 'upToDate') this.alerts.clear(target);
@@ -64,10 +65,22 @@ export class Actions {
   async mergeFrom(root: string, ref: string): Promise<PullResult | undefined> {
     const entry = this.repos.get(root);
     if (!entry || entry.phase === 'pulling') return undefined;
-    const result = await this.runMerge(entry, `merge ${ref}`, () => mergeRef(root, ref));
+    const result = await this.runMerge(entry, `merge ${ref}`, async () => {
+      const before = await captureBeforePull(root).catch(() => null);
+      const r = await mergeRef(root, ref);
+      await this.rememberConflict(entry, before, r, ref);
+      return r;
+    });
     // Success is announced by the caller, which knows what comes next.
     if (result.kind !== 'ok' || result.stashKept) await this.report(entry, result);
     return result;
+  }
+
+  /** A merge that stopped at a conflict can be cancelled while that conflict is there. */
+  private async rememberConflict(entry: RepoEntry, before: BeforePull | null, r: PullResult, theirs: string): Promise<void> {
+    if (r.kind === 'mergeConflict' || r.kind === 'autostashConflict') {
+      entry.cancel = before ? ((await captureConflict(entry.root, { ...before, alreadyHere: r.alreadyHere }, theirs).catch(() => null)) ?? undefined) : undefined;
+    } else if (r.kind !== 'blocked') entry.cancel = undefined;
   }
 
   /** Run a merge with the repo locked and shown as "pulling", then bring the view up to date. */
@@ -162,9 +175,12 @@ export class Actions {
     const first = this.conflicts.firstText(entry.root, files);
     const editor = t('btn.openMergeEditor');
     const help = t('btn.howToFix');
-    void vscode.window.showWarningMessage(`${text} (${listFiles(files)})`, ...(first ? [editor, help] : [help])).then((choice) => {
+    const cancel = t('btn.cancelPull');
+    const buttons = [...(first ? [editor] : []), help, ...(entry.cancel ? [cancel] : [])];
+    void vscode.window.showWarningMessage(`${text} (${listFiles(files)})`, ...buttons).then((choice) => {
       if (choice === editor && first) void this.conflicts.openMergeEditor(entry.root, first);
       else if (choice === help) this.revealTeam(entry.root);
+      else if (choice === cancel) void this.cancelPull(entry.root);
     });
   }
 
@@ -188,6 +204,7 @@ export class Actions {
     });
     if (!open) return; // finished already, e.g. in the terminal, or an old pop-up's button: nothing to say
     if (result.kind === 'ok') {
+      entry.cancel = undefined;
       this.alerts.clear(entry.root);
       if (result.stashKept) return this.report(entry, result);
       void vscode.window.showInformationMessage(t('merge.finished'));
@@ -198,6 +215,9 @@ export class Actions {
 
   /** "Undo the last merge": back to exactly how it was, uncommitted work included. */
   async undo(root?: string): Promise<void> {
+    // In the middle of a conflict, "undo" means cancelling the pull that stopped there.
+    const stopped = root ? this.repos.get(root) : this.repos.list().find((e) => this.canCancel(e.root));
+    if (stopped && this.canCancel(stopped.root)) return this.cancelPull(stopped.root);
     const entry = root ? this.repos.get(root) : this.repos.list().filter((e) => e.undo && Date.now() - e.undo.at < UNDO_WINDOW_MS).sort((a, b) => b.undo!.at - a.undo!.at)[0];
     const rec = entry?.undo;
     if (!entry || !rec) {
@@ -327,6 +347,49 @@ export class Actions {
     if (!isRejected(stderr)) return false;
     void this.offerMergeThenPush(entry, t('push.rejected'), stderr);
     return true;
+  }
+
+  /** Can the pull that stopped at this repo's conflict be cancelled? (For the team view.) */
+  canCancel(root: string): boolean {
+    const entry = this.repos.get(root);
+    return !!entry?.cancel && entry.snapshot?.state === 'conflict';
+  }
+
+  /** "Cancel the pull": back to how it was before a pull that stopped at a conflict, uncommitted work included. */
+  async cancelPull(root: string): Promise<void> {
+    const entry = this.repos.get(root);
+    const rec = entry?.cancel;
+    if (!entry || !rec || entry.phase === 'pulling') return;
+    let r = await this.repos.withLock(entry.root, () => cancelPull(rec));
+    if (r.kind === 'edited') {
+      const discard = t('cancel.discard');
+      const choice = await vscode.window.showWarningMessage(t('cancel.edited', listFiles(r.files, 5)), { modal: true }, discard);
+      if (choice !== discard) return;
+      r = await this.repos.withLock(entry.root, () => cancelPull(rec, { discardEdits: true }));
+    }
+    this.log.appendLine(`[cancel] ${entry.name}: ${r.kind}`);
+    if (r.kind === 'ok' || r.kind === 'gone') entry.cancel = undefined;
+    if (r.kind === 'ok') this.repos.setLastResult(entry.root, { kind: 'upToDate' });
+    await this.repos.refresh(entry.root, { fetch: false });
+    switch (r.kind) {
+      case 'ok':
+        void vscode.window.showInformationMessage(t('cancel.ok'));
+        return;
+      case 'gone':
+        void vscode.window.showInformationMessage(t('cancel.gone'));
+        return;
+      case 'changed':
+        void vscode.window.showWarningMessage(t('cancel.changed'));
+        return;
+      case 'otherBranch':
+        void vscode.window.showWarningMessage(t('cancel.otherBranch', r.branch));
+        return;
+      case 'edited':
+        return;
+      case 'error':
+        await showGitError(r.message);
+        return;
+    }
   }
 
   /** Seconds of undo left for a repo (for the team view). */

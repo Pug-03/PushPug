@@ -255,7 +255,11 @@
         (files.some(function (f) { return basename(f) === '.DS_Store'; }) ? '<div class="cf-ds"><p>' + esc(s('team.conflict.dsStoreHint')) + '</p>' + btn('sm', '', s('team.conflict.dsStore'), 'untrackDsStore') + '</div>' : '') +
         (text.length ? btn('primary btn-block', 'merge', s('team.conflict.mergeEditor'), 'mergeEditor', text[0]) : '') +
       '</section>' +
-      (text.length ? conflictHelpHtml(r.conflict.kind) : '')
+      (text.length ? conflictHelpHtml(r.conflict.kind) : '') +
+      (r.canCancel
+        ? '<section class="cancel-card"><div class="undo-text"><b>' + esc(s('team.cancel.title')) + '</b><span>' + esc(s('team.cancel.hint')) + '</span></div>' +
+          btn('sm', 'refresh', s('team.cancel.btn'), 'cancelPull') + '</section>'
+        : '')
     );
   }
 
@@ -607,6 +611,7 @@
       }
       case 'openUrl': post({ type: 'openUrl', url: arg }); break;
       case 'undo': post({ type: 'undo', root: r.root }); break;
+      case 'cancelPull': post({ type: 'cancelPull', root: r.root }); break;
       case 'push': post({ type: 'push', root: r.root }); break;
       case 'pr': post({ type: 'pr', root: r.root, act: arg }); break;
       case 'fullError': if (r.error) post({ type: 'fullError', text: r.error.raw || r.error.text }); break;

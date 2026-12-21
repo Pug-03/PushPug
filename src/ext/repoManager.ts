@@ -19,6 +19,8 @@ export interface RepoEntry {
   lastFetchAt: number;
   /** Set after a successful pull: lets the user undo it for 10 minutes. */
   undo?: import('../git/safety').UndoRecord;
+  /** Set when a pull stopped at a conflict: lets the user cancel it while the conflict is there. */
+  cancel?: import('../git/safety').CancelRecord;
 }
 
 interface GitRepository {

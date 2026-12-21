@@ -34,6 +34,7 @@ type FromView =
   | { type: 'checkDetail'; root: string; sha: string; id: string }
   | { type: 'openUrl'; url: string }
   | { type: 'undo'; root: string }
+  | { type: 'cancelPull'; root: string }
   | { type: 'push'; root: string }
   | { type: 'pr'; root: string; act: 'startTask' | 'send' | 'updateFromMain' | 'finishTask' | 'openPr' }
   | { type: 'fullError'; text: string };
@@ -66,6 +67,8 @@ export class TeamViewProvider implements vscode.WebviewViewProvider {
   checkDetail: ((root: string, sha: string, id: string) => Promise<FailureDetail | undefined>) | undefined;
   /** Seconds left to undo the last merge. */
   undoLeft: ((root: string) => number) | undefined;
+  /** Can the pull that stopped at the conflict be cancelled? */
+  canCancel: ((root: string) => boolean) | undefined;
   /** Profile picture URL for a commit author's e-mail. */
   avatarFor: ((email: string) => string | undefined) | undefined;
   /** GitHub Actions result per repo, so the pug can react to it. */
@@ -171,7 +174,7 @@ export class TeamViewProvider implements vscode.WebviewViewProvider {
     return {
       repos: entries.map((e) => {
         const r = serialize(e);
-        return { ...r, recent: r.recent.map(decorate), incoming: r.incoming.map(decorate), ci: this.ciState?.(e.root) ?? null, pr: this.prFor?.(e.root) ?? null, undoLeft: this.undoLeft?.(e.root) ?? 0 };
+        return { ...r, recent: r.recent.map(decorate), incoming: r.incoming.map(decorate), ci: this.ciState?.(e.root) ?? null, pr: this.prFor?.(e.root) ?? null, undoLeft: this.undoLeft?.(e.root) ?? 0, canCancel: this.canCancel?.(e.root) ?? false };
       }),
       selected,
     };
@@ -229,6 +232,9 @@ export class TeamViewProvider implements vscode.WebviewViewProvider {
         return;
       case 'undo':
         await this.actions.undo(m.root);
+        return;
+      case 'cancelPull':
+        await this.actions.cancelPull(m.root);
         return;
       case 'push':
         await this.actions.push(m.root);

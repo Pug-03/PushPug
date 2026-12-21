@@ -1,5 +1,6 @@
 // Safety nets around pull and push. No `vscode` import; tested against real repos.
 //   - undo the last pull-merge for 10 minutes, uncommitted work included
+//   - cancel a pull that stopped at a conflict
 //   - push only after checking the remote, and explain a rejected push
 import { createHash } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { LOCAL_TIMEOUT_MS, git, runGit, splitZ, type GitOptions } from './exec';
 import { defaultBranch, isProtectedRejection, isRejected } from './branches';
 import { isFinderFile, isHashable, kindOnDisk, sameContent, untrackedAt } from './localFiles';
 import { currentBranch, fetchUpstream, revParse, commitsBetween, upstreamOf, remoteOfBranch, type Commit } from './repo';
+import { getConflictState } from './conflicts';
 
 export const UNDO_WINDOW_MS = 10 * 60_000;
 
@@ -136,6 +138,11 @@ export async function undoMerge(rec: UndoRecord, now = Date.now(), opts: GitOpti
   if (reset.code !== 0) return { kind: 'error', message: reset.stderr.trim() };
   // The merge made these tracked, so the reset removed them: put the user's own copies back.
   if (rec.alreadyHere?.length) await runGit(rec.root, ['--literal-pathspecs', 'restore', `--source=${rec.postHead}`, '--worktree', '--', ...rec.alreadyHere], opts);
+  return putWorkBack(rec, opts);
+}
+
+/** Right after `reset --hard` to the HEAD from before the pull: the uncommitted work from then, staged and unstaged. */
+async function putWorkBack(rec: Pick<UndoRecord, 'root' | 'preStash' | 'goneFromDisk'>, opts: GitOptions): Promise<{ kind: 'ok' } | { kind: 'error'; message: string }> {
   if (rec.preStash) {
     const local = { timeoutMs: LOCAL_TIMEOUT_MS, ...opts };
     let apply = await runGit(rec.root, ['stash', 'apply', '--index', rec.preStash], local);
@@ -153,7 +160,7 @@ export async function undoMerge(rec: UndoRecord, now = Date.now(), opts: GitOpti
 }
 
 /** Right after `reset --hard` to the stash's base: its files on disk (not the ones that were gone), then what was staged. */
-async function putBack(rec: UndoRecord, stash: string, opts: GitOptions) {
+async function putBack(rec: Pick<UndoRecord, 'root' | 'goneFromDisk'>, stash: string, opts: GitOptions) {
   const gone = new Set(rec.goneFromDisk);
   const changed = splitZ(await git(rec.root, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', stash, '--'], opts)).filter((f) => !gone.has(f));
   if (changed.length) {
@@ -161,6 +168,116 @@ async function putBack(rec: UndoRecord, stash: string, opts: GitOptions) {
     if (r.code !== 0) return r;
   }
   return runGit(rec.root, ['read-tree', `${stash}^2`], opts);
+}
+
+// ---------- cancel a pull that stopped at a conflict ----------
+
+/** A pull that stopped at a conflict, remembered so that it can be cancelled. */
+export interface CancelRecord extends BeforePull {
+  root: string;
+  /** HEAD at the conflict: the one from before the pull, or the merge commit when the uncommitted work clashed. */
+  head: string;
+  /** The commit that was merged: files the merge took over unchanged (`alreadyHere`) come from it. */
+  theirs: string;
+  /** The autostash entry git left in the stash list (an autostash conflict). */
+  stashSha: string | null;
+  /** The files with conflicts when the pull stopped. */
+  files: string[];
+  /** Index entries and file contents that differ from HEAD (see `workState`). */
+  state: Record<string, string>;
+}
+
+/**
+ * Every path whose index entry or file on disk differs from HEAD, plus `also`: its index entries
+ * (all stages) and a hash of what's on disk. Two of these differ wherever anything was edited.
+ */
+async function workState(root: string, also: string[], opts: GitOptions): Promise<Record<string, string>> {
+  const lists = await Promise.all([
+    runGit(root, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], opts),
+    runGit(root, ['diff', '--cached', '--name-only', '-z', '--no-renames', 'HEAD', '--'], opts),
+    runGit(root, ['ls-files', '-o', '--exclude-standard', '-z'], opts),
+  ]);
+  if (lists.some((r) => r.code !== 0)) throw new Error(lists.find((r) => r.code !== 0)!.stderr);
+  const paths = [...new Set([...lists.flatMap((r) => splitZ(r.stdout)), ...also])].sort();
+  const state: Record<string, string> = {};
+  if (!paths.length) return state;
+  // ls-files can't read paths from stdin, and tens of thousands of them on the command line fail: read the whole index.
+  const index = await runGit(root, ['ls-files', '-s', '-z'], opts);
+  if (index.code !== 0) throw new Error(index.stderr);
+  const wanted = new Set(paths);
+  for (const line of splitZ(index.stdout)) {
+    const tab = line.indexOf('\t');
+    const path = line.slice(tab + 1);
+    if (wanted.has(path)) state[path] = (state[path] ?? '') + line.slice(0, tab) + ';';
+  }
+  const readable = paths.filter((p) => kindOnDisk(root, p) === 'file' && isHashable(root, p));
+  const hashes = readable.length ? splitZ((await git(root, ['hash-object', '--stdin-paths'], { ...opts, input: readable.join('\n') + '\n' })).replace(/\n/g, '\0')) : [];
+  const hashOf = new Map(readable.map((p, i) => [p, hashes[i]]));
+  for (const p of paths) state[p] = `${state[p] ?? ''}|${hashOf.get(p) ?? kindOnDisk(root, p) ?? 'none'}`;
+  return state;
+}
+
+/** Call when a pull stopped at a conflict. `theirs`: what was merged. */
+export async function captureConflict(root: string, before: BeforePull, theirs: string, opts: GitOptions = {}): Promise<CancelRecord | null> {
+  const conflict = await getConflictState(root, opts);
+  if (!conflict || (conflict.kind !== 'merge' && conflict.kind !== 'autostash')) return null;
+  const head = await revParse(root, 'HEAD', opts);
+  const merged = conflict.kind === 'merge' ? await revParse(root, 'MERGE_HEAD', opts) : await revParse(root, theirs, opts);
+  if (!head || !merged) return null;
+  try {
+    return { root, ...before, head, theirs: merged, stashSha: conflict.stashSha ?? null, files: conflict.files, state: await workState(root, conflict.files, opts) };
+  } catch {
+    return null;
+  }
+}
+
+export type CancelResult =
+  | { kind: 'ok' }
+  /** The conflict isn't there any more: finished, or cancelled some other way. */
+  | { kind: 'gone' }
+  /** Only conflicted files were edited since: cancelling throws those edits away, so ask first. */
+  | { kind: 'edited'; files: string[] }
+  /** Other files were edited since: cancelling would lose that work. Nothing was changed. */
+  | { kind: 'changed' }
+  | { kind: 'otherBranch'; branch: string }
+  | { kind: 'error'; message: string };
+
+/** Put the repo back as it was before the pull that conflicted, uncommitted work included. */
+export async function cancelPull(rec: CancelRecord, { discardEdits = false, ...opts }: GitOptions & { discardEdits?: boolean } = {}): Promise<CancelResult> {
+  const conflict = await getConflictState(rec.root, opts);
+  const head = await revParse(rec.root, 'HEAD', opts);
+  const sameConflict =
+    !!conflict &&
+    head === rec.head &&
+    (conflict.kind === 'merge' ? (await revParse(rec.root, 'MERGE_HEAD', opts)) === rec.theirs : conflict.kind === 'autostash' && conflict.stashSha === rec.stashSha);
+  if (!sameConflict) return { kind: 'gone' };
+  const branch = await currentBranch(rec.root, opts);
+  if (branch !== rec.branch) return { kind: 'otherBranch', branch: rec.branch };
+  let edited: string[];
+  try {
+    const now = await workState(rec.root, Object.keys(rec.state), opts);
+    edited = [...new Set([...Object.keys(now), ...Object.keys(rec.state)])].filter((p) => now[p] !== rec.state[p]).sort();
+  } catch {
+    return { kind: 'changed' };
+  }
+  const conflicted = new Set(rec.files);
+  if (edited.some((f) => !conflicted.has(f))) return { kind: 'changed' };
+  if (edited.length && !discardEdits) return { kind: 'edited', files: edited };
+  const autostash = conflict!.kind === 'merge' ? await revParse(rec.root, 'MERGE_AUTOSTASH', opts) : rec.stashSha;
+  const reset = await runGit(rec.root, ['reset', '--hard', rec.preHead], { timeoutMs: LOCAL_TIMEOUT_MS, ...opts });
+  if (reset.code !== 0) return { kind: 'error', message: reset.stderr.trim() };
+  if (rec.alreadyHere?.length) await runGit(rec.root, ['--literal-pathspecs', 'restore', `--source=${rec.theirs}`, '--worktree', '--', ...rec.alreadyHere], opts);
+  const back = await putWorkBack(rec, opts);
+  if (back.kind !== 'ok') return back;
+  // The same work as the one just put back: git's own copy (in the stash list, or saved there by the reset) goes.
+  if (autostash) await dropStash(rec.root, autostash, opts);
+  return { kind: 'ok' };
+}
+
+async function dropStash(root: string, sha: string, opts: GitOptions): Promise<void> {
+  const list = splitZ((await runGit(root, ['stash', 'list', '-z', '--format=%H'], opts)).stdout);
+  const at = list.indexOf(sha);
+  if (at >= 0) await runGit(root, ['stash', 'drop', '--quiet', `stash@{${at}}`], opts);
 }
 
 // ---------- push ----------

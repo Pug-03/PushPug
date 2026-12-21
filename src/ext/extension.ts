@@ -72,6 +72,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   team.checksFor = (sha) => ci.badge(sha);
   team.checkDetail = (root, sha, id) => ci.detail(root, sha, id);
   team.undoLeft = (root) => actions.undoLeft(root);
+  team.canCancel = (root) => actions.canCancel(root);
   alerts.onQuietChange = () => SettingsPage.refresh();
 
   let hadConflict: boolean | undefined;

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Cancel a pull that stopped at a conflict:** **Cancel the pull** in My Team (and in the conflict pop-up, or
+  **PushPug: Undo Last Merge**) puts everything back as it was before the pull, uncommitted work included. It asks first
+  when you already edited a conflicted file, and cancels nothing when you changed other files since. Also for
+  **Get the Latest Main into My Branch**
+
 ## 1.1.1 — 2026-12-21
 
 - **Pug has a softer look:** a real pug's head shape instead of a circle, tapered forehead folds and brows instead of a
