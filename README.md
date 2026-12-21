@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="#what-it-does">What it does</a> ·
+  <a href="#what-it-works-with">What it works with</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#installation-guide">Installation guide</a> ·
   <a href="#what-youll-see-and-what-to-do">What you'll see</a> ·
@@ -49,6 +50,22 @@ to fix it. It's made for people who are new to Git, and for everyone who'd rathe
 - **Your way to main** — push straight to `main` or always go through a pull request; each teammate picks their own
 - **Pug tells you about new versions** — and installs them for you in one click
 - **Fast or frugal** — from every 10 s to battery saver, plus do-not-disturb hours
+
+
+## What it works with
+
+| | Works with |
+|---|---|
+| **Computers** | macOS, Windows and Linux |
+| **Editors** | VS Code 1.90 or newer; also Cursor, VSCodium and Windsurf (from Open VSX) |
+| **Git hosts** | Watching, pulling, pushing, undo and conflict help work with any Git remote: GitHub, GitLab, Bitbucket or your own server. Test results and pull requests need GitHub |
+| **Languages** | English and Thai (ภาษาไทย) |
+| **Projects** | One project or several at once (a multi-root workspace) |
+| **Conflicts** | Text files, plus images and other binary files (**Use mine** or **Use teammate's**). On macOS and Windows, PushPug also stops a pull that would bring in two files whose names differ only in upper or lower case |
+| **Alerts while VS Code is closed** | macOS and Windows (not Linux) |
+
+Not supported: virtual workspaces (a repository opened straight from the web) and Restricted Mode, which PushPug
+needs you to leave by trusting the folder. Conflicts inside a Git submodule are left for you to settle.
 
 ---
 
