@@ -314,7 +314,7 @@ async function untrackedInTheWay(root: string, ref: string, merged: string | nul
   // Staged as a new file, then replaced by a folder: autostash stops halfway and leaves its stash for the next commit.
   const stagedNew = await changed('--cached', '--diff-filter=A');
   const stagedOnly = stagedNew.filter((f) => kindOnDisk(root, f) === 'folder');
-  // Autostash brings the first ones back for a moment. (Still there as a file: see untrackedByUser.)
+  // Autostash brings the first ones back for a moment. (Still there as a file: see stagedDeletions.)
   const replaced = await untrackedAt(root, [...gone.filter((f) => kindOnDisk(root, f) !== 'file'), ...stagedOnly], opts);
   const found = await untrackedAt(root, files, opts);
   const same = await sameContent(root, tree, found, opts);
@@ -348,10 +348,19 @@ async function isSubmoduleOf(root: string, tree: string, file: string, opts?: Gi
   return (await runGit(root, ['--literal-pathspecs', 'ls-tree', tree, '--', file], opts)).stdout.startsWith('160000 ');
 }
 
-/** Files taken out of git but kept on disk (`git rm --cached`), not committed yet. */
-async function untrackedByUser(root: string, opts?: GitOptions): Promise<string[]> {
+/** Staged deletions, not committed yet: `onDisk` the ones kept on disk (`git rm --cached`), `gone` the deleted ones. */
+async function stagedDeletions(root: string, opts?: GitOptions): Promise<{ onDisk: string[]; gone: string[] }> {
   const r = await runGit(root, ['diff', '--cached', '--name-only', '-z', '--no-renames', '--diff-filter=D'], opts);
-  return splitZ(r.stdout).filter((f) => kindOnDisk(root, f) === 'file');
+  const files = splitZ(r.stdout);
+  return { onDisk: files.filter((f) => kindOnDisk(root, f) === 'file'), gone: files.filter((f) => !kindOnDisk(root, f)) };
+}
+
+/** Autostash puts files back without what was staged: a staged deletion (or the old name of a rename) comes back as an unstaged one. */
+async function keepDeleted(root: string, files: string[], opts: GitOptions): Promise<void> {
+  if (!files.length) return;
+  const unmerged = new Set(await unmergedFiles(root, opts));
+  const settled = files.filter((f) => !unmerged.has(f) && !kindOnDisk(root, f));
+  if (settled.length) await runGit(root, ['--literal-pathspecs', 'rm', '-q', '--cached', '--ignore-unmatch', '--', ...settled], opts);
 }
 
 /** Autostash puts files back without what was staged, so files the user stopped tracking would be tracked again. */
@@ -401,7 +410,8 @@ async function mergeWith(root: string, other: string | null, opts: GitOptions): 
   if (clash.length) return { kind: 'nameClash', files: clash };
   const inTheWay = await untrackedInTheWay(root, ref, merged, opts);
   if (inTheWay.files.length) return { kind: 'untrackedInTheWay', files: inTheWay.files };
-  const untrackedHere = await untrackedByUser(root, opts);
+  const deleted = await stagedDeletions(root, opts);
+  const untrackedHere = deleted.onDisk;
   if (untrackedHere.length) {
     // Git's autostash fails on these and would spring the old stash on the user at their next commit.
     const ignored = new Set(splitZ((await runGit(root, ['check-ignore', '-z', '--stdin'], { ...opts, input: untrackedHere.join('\0') + '\0' })).stdout));
@@ -421,7 +431,10 @@ async function mergeWith(root: string, other: string | null, opts: GitOptions): 
   const args = other ? ['merge', ...ff, '--autostash', '--no-edit', ref] : ['-c', 'protocol.file.allow=always', 'pull', ...ff, '--no-rebase', '--autostash', '--no-edit', '.', ref];
   const r = await runGit(root, args, { timeoutMs: LOCAL_TIMEOUT_MS, ...opts });
   const result = await interpretMergeOutcome(root, r.code, `${r.stdout}\n${r.stderr}`, { before, theirs: ref, hadLocalChanges, stashBefore }, opts);
-  if (before && (result.kind === 'ok' || result.kind === 'autostashConflict')) await keepUntracked(root, untrackedHere, before, opts);
+  if (before && (result.kind === 'ok' || result.kind === 'autostashConflict')) {
+    await keepUntracked(root, untrackedHere, before, opts);
+    await keepDeleted(root, deleted.gone, opts);
+  }
   return result.kind === 'ok' && inTheWay.same.length ? { ...result, alreadyHere: inTheWay.same } : result;
 }
 
@@ -513,7 +526,10 @@ export async function finishMerge(root: string, opts: GitOptions = {}): Promise<
   const onDisk = stash && untracked.length ? new Set(splitZ((await runGit(root, ['ls-tree', '-r', '-z', '--name-only', stash], opts)).stdout)) : new Set<string>();
   const r = await runGit(root, ['commit', '--no-edit'], { timeoutMs: LOCAL_TIMEOUT_MS, ...opts });
   const result = await interpretMergeOutcome(root, r.code, `${r.stdout}\n${r.stderr}`, { before, theirs, hadLocalChanges: !!stash, stashBefore }, opts);
-  if (before && (result.kind === 'ok' || result.kind === 'autostashConflict')) await keepUntracked(root, untracked.filter((f) => onDisk.has(f)), before, opts);
+  if (before && (result.kind === 'ok' || result.kind === 'autostashConflict')) {
+    await keepUntracked(root, untracked.filter((f) => onDisk.has(f)), before, opts);
+    await keepDeleted(root, untracked.filter((f) => !onDisk.has(f)), opts);
+  }
   return result;
 }
 

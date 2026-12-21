@@ -419,6 +419,14 @@ test('a staged rename by case only does not block a pull', async () => {
   assert.deepEqual((await git(t.bob, ['ls-files'])).split('\n').filter((f) => /readme/i.test(f)), ['README.md']);
 });
 
+test('staged deletions and renames are still staged after a pull', async () => {
+  await git(t.bob, ['mv', 'readme.md', 'docs.md']);
+  await git(t.bob, ['rm', '-q', 'app.txt']);
+  await teamPushes();
+  assert.equal((await pull(t.bob)).kind, 'ok');
+  assert.equal((await git(t.bob, ['status', '--porcelain'])).trim(), 'D  app.txt\nR  readme.md -> docs.md');
+});
+
 test('a submodule folder left behind by another branch is not in the way', async () => {
   const sub = join(t.dir, 'sub');
   await git(t.dir, ['init', '-q', '-b', 'main', sub]);
