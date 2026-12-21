@@ -272,7 +272,7 @@
     });
     var q = document.querySelector('[data-rule="quiet"]');
     if (q) q.classList.toggle('is-off', !st.quietEnabled);
-    text('ghBg', s(f.ghFound ? 'gh.bgYes' : 'gh.bgNo') + ' ' + s('gh.githubOnly'));
+    text('ghBg', s(f.ghFound ? 'gh.bgYes' : 'gh.bgNo') + ' ' + s('gh.gitlabCli'));
   }
   function text(name, value) {
     var el = document.querySelector('[data-text="' + name + '"]');

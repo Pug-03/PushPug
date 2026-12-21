@@ -5,7 +5,7 @@ import type { ApiResponse, Requester } from './checks';
 
 const GH_PATHS = ['/opt/homebrew/bin/gh', '/usr/local/bin/gh', 'gh'];
 
-function run(file: string, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+export function run(file: string, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     execFile(file, args, { timeout: 20_000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as NodeJS.ErrnoException).code === 'number' ? Number((err as NodeJS.ErrnoException).code) : 1) : 0;

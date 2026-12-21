@@ -419,7 +419,7 @@
   "wv.gh.for.team": "ของเพื่อน",
   "wv.gh.bgNo": "ตอนปิด VS Code จะบอกผลเช็กได้เฉพาะเมื่อเครื่องมี GitHub CLI (gh) ที่ล็อกอินไว้ ไม่งั้นจะบอกตอนเปิด VS Code",
   "wv.gh.bgYes": "เจอ GitHub CLI (gh) ที่ล็อกอินแล้ว แจ้งเตือนตอนปิด VS Code จะมีผลเช็กด้วย",
-  "wv.gh.githubOnly": "ใช้ได้เฉพาะโปรเจกต์บน github.com",
+  "wv.gh.gitlabCli": "ถ้าโปรเจกต์อยู่บน GitLab ใช้ GitLab CLI (glab) ที่ล็อกอินด้วย glab auth login ได้เหมือนกัน",
   "wv.set.quiet": "ห้ามรบกวน",
   "wv.set.quietHint": "ช่วงนี้จะไม่เด้งแจ้งเตือน ทั้งใน VS Code และบนหน้าจอ แถบสถานะยังอัปเดตปกติ",
   "wv.set.quietRange": "เงียบตั้งแต่ {0} ถึง {1}",

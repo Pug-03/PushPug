@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **GitLab while VS Code is closed:** background alerts include pipeline results when the GitLab CLI (`glab`) is
+  installed and signed in, as they already did with `gh` on GitHub
 - **Save & send:** one button in My Team (or **PushPug: Save My Work and Send**) commits everything you changed with a
   message Pug writes for it, then pushes. New files that look like passwords or keys are left out unless you say so
 - **GitLab:** pipeline results (with **Why did it fail?**) and merge requests work on gitlab.com and on your company's

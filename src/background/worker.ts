@@ -22,7 +22,11 @@ import { probePower } from '../core/power';
 import { isQuiet } from '../core/quiet';
 import { fetchChecks } from '../core/checks';
 import { findSignedInGh, ghRequester } from '../core/ghCli';
-import { githubSlug } from '../core/ciRuns';
+import { findGlab, glabSignedIn, glabRequester } from '../core/glabCli';
+import { fetchGitlabChecks } from '../core/gitlab';
+import { parseRemote, type Remote } from '../core/ciRuns';
+import type { Requester } from '../core/checks';
+import type { Lang } from '../i18n';
 import { upstreamRemoteUrl } from '../git/repo';
 
 const LOCK_STALE_MS = 5 * 60_000;
@@ -150,20 +154,38 @@ export async function isDue(f: FrequencyConfig | undefined, lastCheckAt: number,
   return { due: true, reason: e.reason };
 }
 
-/** "checks running / failed / passed" for the pushed commit, via the gh CLI. */
+/** Who answers API calls for a project while VS Code is closed: `gh` for GitHub, `glab` for GitLab. */
+export type CliLookup = (remote: Remote) => Promise<Requester | null>;
+
+function cliLookup(cfg: WorkerConfig): CliLookup {
+  return async (remote) => {
+    if (remote.forge === 'github') {
+      const gh = cfg.checksViaGh ? await findSignedInGh() : null;
+      return gh ? ghRequester(gh) : null;
+    }
+    const glab = cfg.checksViaGlab ? await findGlab() : null;
+    return glab && (await glabSignedIn(glab, remote.host)) ? glabRequester(glab, remote.host) : null;
+  };
+}
+
+/** "checks running / failed / passed" for the pushed commit, or undefined when it can't be told. */
+export async function checksLineFor(lang: Lang, remote: Remote, sha: string, lookup: CliLookup): Promise<string | undefined> {
+  const request = await lookup(remote);
+  if (!request) return undefined;
+  const r = remote.forge === 'github' ? await fetchChecks(request, remote.slug, sha) : await fetchGitlabChecks(request, remote.slug, sha);
+  if (r.kind !== 'ok') return undefined;
+  const sum = r.summary;
+  if (sum.state === 'pending') return translate(lang, 'checks.line.pending');
+  if (sum.state === 'failure') return translate(lang, 'checks.line.failed', sum.failed.length, sum.total);
+  if (sum.state === 'success') return translate(lang, 'checks.line.passed', sum.passed, sum.total);
+  return undefined;
+}
+
 async function checksLine(cfg: WorkerConfig, root: string, sha: string): Promise<string | undefined> {
   if (TEST_LOG) return undefined;
   const url = await upstreamRemoteUrl(root);
-  const slug = url ? githubSlug(url) : null;
-  const gh = slug ? await findSignedInGh() : null;
-  if (!slug || !gh) return undefined;
-  const r = await fetchChecks(ghRequester(gh), slug, sha);
-  if (r.kind !== 'ok') return undefined;
-  const sum = r.summary;
-  if (sum.state === 'pending') return translate(cfg.lang, 'checks.line.pending');
-  if (sum.state === 'failure') return translate(cfg.lang, 'checks.line.failed', sum.failed.length, sum.total);
-  if (sum.state === 'success') return translate(cfg.lang, 'checks.line.passed', sum.passed, sum.total);
-  return undefined;
+  const remote = url ? parseRemote(url, cfg.gitlabHosts) : null;
+  return remote ? checksLineFor(cfg.lang, remote, sha, cliLookup(cfg)) : undefined;
 }
 
 export async function runOnce(storageDir: string): Promise<void> {
@@ -213,7 +235,7 @@ export async function runOnce(storageDir: string): Promise<void> {
       }
       if (!store.claimNotification(root, snap.upstreamSha)) continue;
       const s = summarizeIncoming(cfg.lang, root, snap.incoming, snap.behind, snap.overlap);
-      const checks = cfg.checksViaGh ? await checksLine(cfg, root, snap.upstreamSha) : undefined;
+      const checks = cfg.checksViaGh || cfg.checksViaGlab ? await checksLine(cfg, root, snap.upstreamSha) : undefined;
       if (checks) s.body = `${s.body} · ${checks}`;
       log(storageDir, `${root}: ${snap.behind} new commit(s), notifying`);
       shown.add(repoKey(root));

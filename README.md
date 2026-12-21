@@ -462,7 +462,7 @@ on that page into Terminal), then run the command above again.
   </picture>
 </p>
 
-**D3. (Optional) GitHub test results while VS Code is closed** — install the GitHub CLI and sign in once:
+**D3. (Optional) GitHub or GitLab test results while VS Code is closed** — install the GitHub CLI and sign in once:
 
 ```bash
 brew install gh && gh auth login
@@ -470,6 +470,12 @@ brew install gh && gh auth login
 
 Answer the questions with the arrow keys and Enter: **GitHub.com → HTTPS → Login with a web browser**, then paste
 the code shown into the page that opens.
+
+On GitLab, do the same with the GitLab CLI (for your company's server, add `--hostname git.example.com`):
+
+```bash
+brew install glab && glab auth login
+```
 
 If you turn on **alerts while VS Code is closed**, macOS shows a one-time *"Background item added"* notice —
 that's PushPug's small LaunchAgent. Turning the option off removes it.
@@ -490,14 +496,19 @@ Notifications with **Pull in changes** / **Later** buttons work out of the box. 
   </picture>
 </p>
 
-**(Optional) GitHub test results while VS Code is closed** — open **PowerShell** and run:
+**(Optional) GitHub or GitLab test results while VS Code is closed** — open **PowerShell** and run:
 
 ```powershell
 winget install --id GitHub.cli
 gh auth login
 ```
 
-Close and reopen PowerShell between the two lines if `gh` isn't found.
+Close and reopen PowerShell between the two lines if `gh` isn't found. On GitLab, the same with the GitLab CLI:
+
+```powershell
+winget install --id GLab.GLab
+glab auth login
+```
 
 **Alerts while VS Code is closed** use a hidden Task Scheduler task (*PushPug Watcher*). No console window ever
 pops up, and turning the option off deletes the task.
@@ -1054,8 +1065,8 @@ pushes and pull requests you missed are announced afterwards. Test results aren'
   noreply e-mail. Turn them off with `pushpug.avatars`.
 - **Update check:** once a day PushPug asks GitHub for the latest PushPug release (no sign-in, nothing about
   you or your code is sent). Copies from the Marketplace skip it. Turn it off with `pushpug.updates.check`.
-- The optional background task only runs `git fetch` (and `gh api` for test results if you use the GitHub
-  CLI). It never pulls or changes your files.
+- The optional background task only runs `git fetch` (and `gh api` or `glab api` for test results if you use the
+  GitHub or GitLab CLI). It never pulls or changes your files.
 
 ## Troubleshooting
 

@@ -243,7 +243,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   await repos.init();
   scheduler.start();
   beat();
-  void background.detectGh().then(() => syncBackground(false));
+  void Promise.all([background.detectGh(), background.detectGlab()]).then(() => syncBackground(false));
   void uriHandler.consumePending();
 }
 

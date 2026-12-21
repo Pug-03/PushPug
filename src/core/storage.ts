@@ -43,6 +43,10 @@ export interface WorkerConfig {
   quiet?: QuietConfig;
   /** Ask GitHub for checks with the `gh` CLI (installed and signed in) when VS Code is closed. */
   checksViaGh?: boolean;
+  /** Ask GitLab for pipeline results with the `glab` CLI (installed; signed in per server) when VS Code is closed. */
+  checksViaGlab?: boolean;
+  /** `pushpug.gitlab.hosts`: company GitLab servers whose name doesn't say "gitlab". */
+  gitlabHosts?: string[];
 }
 
 /** One key per folder: VS Code may give a path through a link, git the real one. */

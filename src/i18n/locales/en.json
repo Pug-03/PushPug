@@ -419,7 +419,7 @@
   "wv.gh.for.team": "Only teammates",
   "wv.gh.bgNo": "While VS Code is closed, checks are included only if the GitHub CLI (gh) is installed and signed in. Otherwise you get them when VS Code is open.",
   "wv.gh.bgYes": "GitHub CLI (gh) found and signed in — alerts while VS Code is closed include checks too.",
-  "wv.gh.githubOnly": "Only for projects on github.com.",
+  "wv.gh.gitlabCli": "On GitLab the same works with the GitLab CLI (glab), signed in with glab auth login.",
   "wv.set.quiet": "Do not disturb",
   "wv.set.quietHint": "No pop-ups or desktop notifications during these hours. The status bar keeps updating.",
   "wv.set.quietRange": "Quiet from {0} to {1}",

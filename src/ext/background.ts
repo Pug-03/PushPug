@@ -12,6 +12,8 @@ import { readSettings } from './settings';
 import type { RepoManager } from './repoManager';
 import type { ModeController } from './modes';
 import { findSignedInGh } from '../core/ghCli';
+import { findGlab } from '../core/glabCli';
+import { gitlabHosts } from './gitlab';
 
 /** Keeps config.json, worker.js and the OS background job in sync with settings. */
 export class Background {
@@ -41,6 +43,14 @@ export class Background {
     return this.ghFound;
   }
 
+  /** `glab` installed (checked once per session). It's signed in per GitLab server; the worker asks each time. */
+  glabFound = false;
+
+  async detectGlab(): Promise<boolean> {
+    this.glabFound = !!(await findGlab());
+    return this.glabFound;
+  }
+
   private baseConfig(enabled: boolean): Omit<WorkerConfig, 'repos'> {
     const s = readSettings();
     const extPath = this.context.extensionPath;
@@ -62,6 +72,8 @@ export class Background {
       frequency: this.modes.config,
       quiet: { enabled: s.quietEnabled, start: s.quietStart, end: s.quietEnd },
       checksViaGh: s.actionsEnabled && this.ghFound,
+      checksViaGlab: s.actionsEnabled && this.glabFound,
+      gitlabHosts: gitlabHosts(),
     };
   }
 

@@ -119,7 +119,7 @@
         option('checksFor', 'mine', I('code'), s('gh.for.mine'), '', g.for === 'mine') +
         option('checksFor', 'team', I('branch'), s('gh.for.team'), '', g.for === 'team') +
       '</div>' +
-      '<p class="wz-fine">' + esc(s(g.gh ? 'gh.bgYes' : 'gh.bgNo')) + ' ' + esc(s('gh.githubOnly')) + '</p>'
+      '<p class="wz-fine">' + esc(s(g.gh ? 'gh.bgYes' : 'gh.bgNo')) + ' ' + esc(s('gh.gitlabCli')) + '</p>'
     );
   }
 
