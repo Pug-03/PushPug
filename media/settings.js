@@ -69,8 +69,8 @@
       return m ? parts[Number(m[1])] : esc(bit);
     }).join('');
   }
-  function rule(field, html) {
-    return '<div class="st-rule" data-rule="' + field + '">' + miniSwitch(field + '.enabled', '') + '<div class="st-rule-text">' + html + '</div></div>';
+  function rule(field, name, html) {
+    return '<div class="st-rule" data-rule="' + field + '">' + miniSwitch(field + '.enabled', name) + '<div class="st-rule-text">' + html + '</div></div>';
   }
   function opt(group, value, icon, label, hint) {
     return (
@@ -97,7 +97,7 @@
         toggle('data-setting', 'quietEnabled', 'moon', s('set.quiet'), s('set.quietHint')) +
       '</div>' +
       '<div class="st-rule st-quiet" data-rule="quiet">' + sentence(s('set.quietRange'), [
-        '<input type="time" data-time="quietStart" aria-label="start">', '<input type="time" data-time="quietEnd" aria-label="end">']) + '</div>' +
+        '<input type="time" data-time="quietStart" aria-label="' + esc(s('set.quietFrom')) + '">', '<input type="time" data-time="quietEnd" aria-label="' + esc(s('set.quietUntil')) + '">']) + '</div>' +
       '<div class="st-actions st-snooze"><span class="st-hint" data-text="snoozed"></span>' +
         '<button class="btn" data-act="snooze" data-show="notSnoozed">' + I('pause') + esc(s('set.snooze')) + '</button>' +
         '<button class="btn" data-act="unsnooze" data-show="snoozed">' + I('bell') + esc(s('set.unsnooze')) + '</button></div>' +
@@ -119,9 +119,9 @@
         sliderRow('actionsSeconds', s('set.actions'), s('set.actionsHint')) +
         '<h3 class="st-h3">' + esc(s('set.g.saver')) + '</h3>' +
         '<p class="st-hint st-block">' + esc(s('set.saverHint')) + '</p>' +
-        rule('idle', sentence(s('set.idle'), [num('idle.minutes', '', s('set.idle')), num('idle.seconds', u, s('set.idle'))])) +
-        rule('lowBattery', sentence(s('set.lowBattery'), [num('lowBattery.percent', '', s('set.lowBattery')), num('lowBattery.seconds', u, s('set.lowBattery'))])) +
-        rule('lowPowerMode', sentence(s('set.lowPower'), [num('lowPowerMode.seconds', u, s('set.lowPower'))])) +
+        rule('idle', s('set.idleName'), sentence(s('set.idle'), [num('idle.minutes', '', s('set.idleFor')), num('idle.seconds', u, s('set.idleName') + ' · ' + s('set.everyName'))])) +
+        rule('lowBattery', s('set.lowBatteryName'), sentence(s('set.lowBattery'), [num('lowBattery.percent', '', s('set.lowBatteryBelow')), num('lowBattery.seconds', u, s('set.lowBatteryName') + ' · ' + s('set.everyName'))])) +
+        rule('lowPowerMode', s('set.lowPowerName'), sentence(s('set.lowPower'), [num('lowPowerMode.seconds', u, s('set.lowPowerName') + ' · ' + s('set.everyName'))])) +
         '<div class="st-rule">' + miniSwitch('pluggedInUsesNormal', s('set.plugged')) + '<div class="st-rule-text">' + esc(s('set.plugged')) + '</div></div>' +
         '<h3 class="st-h3">' + esc(s('set.g.hours')) + '</h3>' +
         '<div class="st-rule" data-rule="activeHours">' + miniSwitch('activeHours.enabled', s('set.hours')) +
@@ -351,6 +351,8 @@
       var value = o.getAttribute('data-value');
       o.parentNode.querySelectorAll('[data-group]').forEach(function (x) { setSwitch(x, x === o); });
       if (group === 'theme') applyTheme(value);
+      // The page is loaded again in the new language: come back to this spot.
+      if (group === 'language') vscode.setState({ scroll: window.scrollY });
       post({ type: 'setSetting', key: group, value: value });
       return;
     }
@@ -417,7 +419,11 @@
     var inp = e.target.closest('input[data-field]');
     if (!inp) return;
     var field = inp.getAttribute('data-field');
-    sendField(field, inp.type === 'time' ? inp.value : inp.value === '' ? NaN : Number(inp.value));
+    if (inp.value === '') {
+      inp.value = getField(state.freq.config, field); // emptied: keep the value there was
+      return;
+    }
+    sendField(field, inp.type === 'time' ? inp.value : Number(inp.value));
   });
 
   app.addEventListener('keydown', function (e) {
@@ -452,7 +458,13 @@
         watchSections();
       }
       update();
-      if (first && init.section) {
+      var back = first && (vscode.getState() || {}).scroll;
+      if (typeof back === 'number') {
+        vscode.setState({});
+        window.scrollTo(0, back);
+        var chosen = document.querySelector('[data-group="language"][aria-checked="true"]');
+        if (chosen) chosen.focus({ preventScroll: true });
+      } else if (first && init.section) {
         var sec = document.getElementById('sec-' + init.section);
         if (sec) sec.scrollIntoView({ block: 'start' });
       }

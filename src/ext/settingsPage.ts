@@ -6,6 +6,7 @@ import { currentLang, t } from './l10n';
 import { isBackgroundSupported } from '../background/agent';
 import { LIMITS, PRESETS, estimate, estimateActions, presetConfig, type Mode, type PresetMode } from '../core/frequency';
 import { countRemoteRefs } from '../git/repo';
+import { errorText } from './gitErrors';
 import { describeAdjustments, type ModeController } from './modes';
 import { scheduleLine } from './statusBar';
 import type { RepoManager } from './repoManager';
@@ -104,7 +105,7 @@ export class SettingsPage {
     this.panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'media', 'icon.png');
     this.render(lang);
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
-    this.panel.webview.onDidReceiveMessage((m: FromPage) => void this.onMessage(m), null, this.disposables);
+    this.panel.webview.onDidReceiveMessage((m: FromPage) => void this.onMessage(m).catch((e) => this.onFailure(e)), null, this.disposables);
     this.disposables.push(
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (!e.affectsConfiguration('pushpug')) return;
@@ -118,7 +119,19 @@ export class SettingsPage {
     );
   }
 
+  /** E.g. settings.json has a typo, so nothing can be saved: say so, and put the switches back. */
+  private async onFailure(e: unknown): Promise<void> {
+    void vscode.window.showErrorMessage(errorText('other', e instanceof Error ? e.message : String(e)));
+    await this.post();
+  }
+
+  /** The page is loading and can't receive anything yet. */
+  private loading = true;
+  /** What the page still has to be told once it has loaded. */
+  private held: Record<string, unknown> | undefined;
+
   private render(lang: Lang): void {
+    this.loading = true;
     const s = readSettings();
     this.panel.title = title(lang);
     this.panel.webview.html = renderPage(this.panel.webview, this.context.extensionUri, {
@@ -138,15 +151,23 @@ export class SettingsPage {
   }
 
   private async post(extra?: Record<string, unknown>): Promise<void> {
-    const s = readSettings();
     const model = await frequencyModel(this.deps);
+    const s = readSettings();
+    if (this.loading) {
+      this.held = extra ?? this.held;
+      return;
+    }
     this.send({ type: 'state', settings: s, freq: model, ...extra });
   }
 
   private async onMessage(m: FromPage): Promise<void> {
     switch (m.type) {
-      case 'ready':
-        return this.post();
+      case 'ready': {
+        this.loading = false;
+        const held = this.held;
+        this.held = undefined;
+        return this.post(held);
+      }
       case 'setMode':
         await this.deps.modes.setMode(m.mode);
         return this.post();

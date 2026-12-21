@@ -23,8 +23,10 @@ export async function sendTestNotification(desktop: ExtensionDesktopChannel): Pr
     laterLabel: t('btn.later'),
   });
   if (backend === 'osascript') {
-    const choice = await vscode.window.showInformationMessage(t('desktop.osascript'), t('btn.installAlerter'));
-    if (choice) installAlerter(desktop);
+    // Not awaited: the wizard is waiting for the result.
+    void vscode.window.showInformationMessage(t('desktop.osascript'), t('btn.installAlerter')).then((choice) => {
+      if (choice) installAlerter(desktop);
+    });
   }
   return backend;
 }

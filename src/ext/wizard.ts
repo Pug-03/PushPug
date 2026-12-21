@@ -3,6 +3,7 @@ import { webviewStrings, type Lang } from '../i18n';
 import { renderPage } from './webview';
 import { readSettings, saveSettings, type ThemeSetting, type Settings } from './settings';
 import { currentLang } from './l10n';
+import { errorText } from './gitErrors';
 import { isBackgroundSupported } from '../background/agent';
 import type { ExtensionDesktopChannel } from './desktopChannel';
 import { sendTestNotification, installAlerter } from './desktopSetup';
@@ -67,7 +68,12 @@ export class SetupWizard {
     // The panel can be closed while render() is still waiting; setting its html then throws.
     void this.render(lang).catch(() => undefined);
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
-    this.panel.webview.onDidReceiveMessage((m: FromWizard) => void this.onMessage(m), null, this.disposables);
+    this.panel.webview.onDidReceiveMessage((m: FromWizard) =>
+      void this.onMessage(m).catch((e) => {
+        // E.g. settings.json has a typo, so nothing can be saved: say so, and show the real values again.
+        void vscode.window.showErrorMessage(errorText('other', e instanceof Error ? e.message : String(e)));
+        return this.render(currentLang()).catch(() => undefined);
+      }), null, this.disposables);
     freq.modes.onDidChange(() => void this.postFreq(), null, this.disposables);
   }
 
@@ -92,7 +98,7 @@ export class SetupWizard {
         platform: process.platform,
         backend,
         bgSupported: isBackgroundSupported(process.platform),
-        notify: { notifyInVSCode: s.notifyInVSCode, notifyDesktop: s.notifyDesktop, notifyBackground: s.notifyBackground },
+        notify: { notifyInVSCode: s.notifyInVSCode, notifyDesktop: s.notifyDesktop, notifyBackground: this.wantBackground ?? s.notifyBackground },
         freq: await frequencyModel(this.freq),
         quiet: { enabled: s.quietEnabled, start: s.quietStart, end: s.quietEnd },
         github: { signedIn: this.freq.ci.signedIn, gh: this.freq.ghFound?.() ?? false, onPass: s.checksOnPass, for: s.checksFor },

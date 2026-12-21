@@ -97,8 +97,8 @@
     );
   }
   function quietRange() {
-    var a = '<input type="time" data-quiet="start" value="' + esc(state.quiet.start) + '" aria-label="start">';
-    var b = '<input type="time" data-quiet="end" value="' + esc(state.quiet.end) + '" aria-label="end">';
+    var a = '<input type="time" data-quiet="start" value="' + esc(state.quiet.start) + '" aria-label="' + esc(s('set.quietFrom')) + '">';
+    var b = '<input type="time" data-quiet="end" value="' + esc(state.quiet.end) + '" aria-label="' + esc(s('set.quietUntil')) + '">';
     return s('set.quietRange', '\u0000', '\u0001').split(/(\u0000|\u0001)/).map(function (bit) {
       return bit === '\u0000' ? a : bit === '\u0001' ? b : esc(bit);
     }).join('');
@@ -234,6 +234,7 @@
       if (state.step === 0) finish(); else go(state.step + 1);
     });
     document.getElementById('next').addEventListener('click', function () {
+      if (Date.now() - steppedAt < 400) return; // a double click would skip a step unseen
       if (state.step === STEPS.length - 1) return post({ type: 'close' });
       if (state.step === STEPS.length - 2) return finish();
       go(state.step + 1);
@@ -267,11 +268,13 @@
     next.querySelector('span').textContent = state.step === 0 ? s('start') : state.step === n - 1 ? s('finish') : s('next');
   }
 
+  var steppedAt = 0;
   function go(target, instant) {
     if (target < 0 || target >= STEPS.length) return;
     var prev = state.step;
     var dir = target >= prev ? 1 : -1;
     state.step = target;
+    if (!instant) steppedAt = Date.now();
     vscode.setState({ step: target });
     document.querySelectorAll('.wz-step').forEach(function (el) {
       var i = Number(el.getAttribute('data-step'));
@@ -321,6 +324,8 @@
         state.lang = value;
         post({ type: 'setLang', lang: value });
         fillAll();
+        var again = document.querySelector('.opt[data-group="lang"][data-value="' + value + '"]');
+        if (again) again.focus({ preventScroll: true });
       } else if (group === 'checksFor') {
         state.github.for = value;
         post({ type: 'setSetting', key: 'checksFor', value: value });

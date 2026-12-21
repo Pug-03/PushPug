@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { LIMITS, clampConfig, presetConfig, reconcileMode, type Adjustment, type FrequencyConfig, type Mode } from '../core/frequency';
+import { clampConfig, presetConfig, reconcileMode, type Adjustment, type FrequencyConfig, type Mode } from '../core/frequency';
 import { FREQUENCY_SETTING_IDS, readFrequency, readMode, readRawFrequency, setField, writeFrequency, writeMode, type FrequencyField } from './settings';
 import { t } from './l10n';
 
@@ -12,12 +12,14 @@ import { t } from './l10n';
  */
 export class ModeController implements vscode.Disposable {
   private applying = 0;
+  /** Changes run one at a time: each writes a dozen settings, and two at once would mix. */
+  private queue: Promise<unknown> = Promise.resolve();
   private readonly emitter = new vscode.EventEmitter<void>();
   readonly onDidChange = this.emitter.event;
   private readonly sub: vscode.Disposable;
 
   constructor(private readonly log: vscode.OutputChannel) {
-    this.sub = vscode.workspace.onDidChangeConfiguration((e) => void this.onConfig(e));
+    this.sub = vscode.workspace.onDidChangeConfiguration((e) => void this.onConfig(e).catch(this.notSaved));
   }
 
   get mode(): Mode {
@@ -30,8 +32,11 @@ export class ModeController implements vscode.Disposable {
 
   /** Run once on activation: fix out-of-range values and a stale mode. */
   async init(): Promise<void> {
-    await this.normalize(true);
+    await this.normalize(true).catch(this.notSaved);
   }
+
+  /** settings.json can't be written (e.g. a typo in it). The values are still clamped when read. */
+  private readonly notSaved = (e: unknown): void => this.log.appendLine(`[settings] ${e}`);
 
   async setMode(mode: Mode): Promise<void> {
     await this.apply(async () => {
@@ -42,10 +47,13 @@ export class ModeController implements vscode.Disposable {
 
   /** Change some values (from the settings page). Returns what had to be clamped. */
   async setValues(patch: Partial<Record<FrequencyField, unknown>>): Promise<Adjustment[]> {
-    const raw = readRawFrequency();
-    for (const [f, v] of Object.entries(patch)) setField(raw, f as FrequencyField, v);
-    const { config, adjustments } = clampConfig(raw);
+    let adjustments: Adjustment[] = [];
     await this.apply(async () => {
+      const raw = readRawFrequency();
+      for (const [f, v] of Object.entries(patch)) setField(raw, f as FrequencyField, v);
+      const clamped = clampConfig(raw);
+      const config = clamped.config;
+      adjustments = clamped.adjustments;
       await writeFrequency(config);
       const next = reconcileMode(readMode(), config);
       if (next !== readMode()) await writeMode(next);
@@ -55,8 +63,10 @@ export class ModeController implements vscode.Disposable {
 
   private async apply(fn: () => Promise<void>): Promise<void> {
     this.applying++;
+    const run = this.queue.then(fn);
+    this.queue = run.catch(() => undefined);
     try {
-      await fn();
+      await run;
     } finally {
       this.applying--;
     }
@@ -108,5 +118,3 @@ export function describeAdjustments(adj: Adjustment[]): string {
     )
     .join(' ');
 }
-
-export { LIMITS };
