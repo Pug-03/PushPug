@@ -3,7 +3,10 @@
 // rate limit runs low, and remembers finished results. Only a failed branch tip
 // is looked at again now and then: someone may re-run it.
 // No `vscode` import; the extension drives it with a timer, tests with a fake clock.
-import { fetchChecks, type CheckSummary, type Requester } from './checks';
+import { fetchChecks, type CheckSummary, type ChecksResult, type Requester } from './checks';
+
+/** Checks of one commit of a project (`slug`: see `remoteKey`). */
+export type ChecksFetcher = (slug: string, sha: string) => Promise<ChecksResult>;
 
 /** Runs can take a moment to appear after a push: keep asking this long when there are none yet. */
 export const APPEAR_WINDOW_MS = 3 * 60_000;
@@ -33,13 +36,15 @@ interface Entry {
   nextAt: number;
   /** The last result that was announced. */
   reported?: 'success' | 'failure';
+  /** Waiting for a sign-in to its forge (GitLab); asked about again after the next one. */
+  parked?: boolean;
 }
 
 export type TrackerEvent =
   | { type: 'result'; repo: string; sha: string; summary: CheckSummary; meta: WatchMeta; wasPending: boolean }
   | { type: 'recovered'; repo: string; sha: string; summary: CheckSummary; meta: WatchMeta; previousSha: string }
   | { type: 'pending'; repo: string; sha: string; summary: CheckSummary; meta: WatchMeta }
-  | { type: 'needsAuth' }
+  | { type: 'needsAuth'; forge?: string }
   | { type: 'rateLimited'; resetAt?: number };
 
 const branchKey = (repo: string, branch: string) => `${repo}\n${branch}`;
@@ -53,17 +58,30 @@ export class ChecksTracker {
   private blockedUntil = 0;
   private slow = false;
   private authAsked = false;
+  /** Forges whose missing sign-in was already reported. */
+  private readonly askedFor = new Set<string>();
+  private fetcher: ChecksFetcher | null;
 
   constructor(
-    private request: Requester | null,
+    request: Requester | null,
     private readonly now: () => number = Date.now,
     private readonly pollMs: () => number = () => 20_000,
-  ) {}
+  ) {
+    this.fetcher = request ? (slug, sha) => fetchChecks(request, slug, sha) : null;
+  }
 
   /** null = not signed in: nothing is fetched. */
   setRequester(r: Requester | null): void {
-    this.request = r;
-    if (r) this.authAsked = false;
+    this.setFetcher(r ? (slug, sha) => fetchChecks(r, slug, sha) : null);
+  }
+
+  /** Several forges at once (GitHub and GitLab). A new one asks again about commits that were waiting for a sign-in. */
+  setFetcher(f: ChecksFetcher | null): void {
+    this.fetcher = f;
+    if (!f) return;
+    this.authAsked = false;
+    this.askedFor.clear();
+    for (const e of this.entries.values()) e.parked = false;
   }
 
   /** Start following a commit (no-op for non-GitHub remotes: slug null). */
@@ -95,6 +113,7 @@ export class ChecksTracker {
   }
 
   private needsFetch(e: Entry): boolean {
+    if (e.parked) return false;
     if (!e.summary) return true;
     if (e.summary.state === 'pending') return true;
     // Failed, or a re-run of it was cancelled: someone may run it again.
@@ -104,7 +123,7 @@ export class ChecksTracker {
 
   /** Milliseconds until the next fetch is due, or null when nothing needs asking. */
   nextDelay(): number | null {
-    if (!this.request) return null;
+    if (!this.fetcher) return null;
     let soonest = Infinity;
     for (const e of this.entries.values()) if (this.needsFetch(e)) soonest = Math.min(soonest, Math.max(e.nextAt, this.blockedUntil));
     return soonest === Infinity ? null : Math.max(0, soonest - this.now());
@@ -117,7 +136,7 @@ export class ChecksTracker {
   /** Fetch what's due and report what changed. */
   async tick(): Promise<TrackerEvent[]> {
     const events: TrackerEvent[] = [];
-    if (!this.request) {
+    if (!this.fetcher) {
       if (!this.authAsked && [...this.entries.values()].some((e) => this.needsFetch(e))) {
         this.authAsked = true;
         events.push({ type: 'needsAuth' });
@@ -128,14 +147,21 @@ export class ChecksTracker {
     if (now < this.blockedUntil) return events;
     for (const e of [...this.entries.values()]) {
       if (!this.needsFetch(e) || e.nextAt > now) continue;
-      const r = await fetchChecks(this.request, e.slug, e.sha);
+      const r = await this.fetcher(e.slug, e.sha);
       if (r.kind === 'rateLimited') {
         this.blockedUntil = r.resetAt ?? now + 15 * 60_000;
         events.push({ type: 'rateLimited', resetAt: r.resetAt });
         break;
       }
+      if (r.kind === 'needsAuth' && r.forge) {
+        // Only this forge's commits wait; the others carry on.
+        e.parked = true;
+        if (!this.askedFor.has(r.forge)) events.push({ type: 'needsAuth', forge: r.forge });
+        this.askedFor.add(r.forge);
+        continue;
+      }
       if (r.kind === 'needsAuth') {
-        this.request = null;
+        this.fetcher = null;
         events.push({ type: 'needsAuth' });
         break;
       }

@@ -159,6 +159,16 @@
         "command": "pushpug.checkForUpdates",
         "title": "%cmd.checkForUpdates%",
         "category": "PushPug"
+      },
+      {
+        "command": "pushpug.gitlabSignIn",
+        "title": "%cmd.gitlabSignIn%",
+        "category": "PushPug"
+      },
+      {
+        "command": "pushpug.gitlabSignOut",
+        "title": "%cmd.gitlabSignOut%",
+        "category": "PushPug"
       }
     ],
     "menus": {
@@ -487,6 +497,15 @@
           "default": "ask",
           "markdownDescription": "%cfg.pullRequests.workflow%",
           "order": 31
+        },
+        "pushpug.gitlab.hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%cfg.gitlab.hosts%",
+          "order": 33
         },
         "pushpug.pullRequests.notifyTeam": {
           "type": "boolean",

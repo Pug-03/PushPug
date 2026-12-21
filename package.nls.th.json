@@ -40,7 +40,7 @@
   "cfg.hours.enabled": "เช็กเฉพาะช่วง `#pushpug.activeHours.start#` ถึง `#pushpug.activeHours.end#` นอกช่วงหยุดเช็ก (รวมงานเบื้องหลังด้วย)",
   "cfg.hours.start": "เวลาเริ่มเช็ก (HH:MM แบบ 24 ชม.)",
   "cfg.hours.end": "เวลาหยุดเช็ก (HH:MM แบบ 24 ชม.) ตั้งให้น้อยกว่าเวลาเริ่มได้ ถ้าต้องการข้ามคืน",
-  "cfg.actions.enabled": "แจ้งผลเช็กบน GitHub (Actions และเช็กอื่นๆ) ของแต่ละ commit ทั้งหลังคุณ push และเพื่อน push แสดงที่แถบสถานะและหน้าทีมของฉัน ใช้ระบบล็อกอิน GitHub ของ VS Code",
+  "cfg.actions.enabled": "แจ้งผลเช็กบน GitHub (Actions และเช็กอื่นๆ) ของแต่ละ commit ทั้งหลังคุณ push และเพื่อน push แสดงที่แถบสถานะและหน้าทีมของฉัน ใช้ระบบล็อกอิน GitHub ของ VS Code หรือสำหรับ merge request บน GitLab ใช้ **PushPug: Sign In to GitLab**",
   "cfg.actions.interval": "เช็กผลเทสต์ทุกกี่วินาทีตอนที่เทสต์กำลังรัน (10–120) ค่าที่ต่ำกว่า 20 นับเป็น 20 และต้องเชื่อมบัญชี GitHub ก่อน",
   "cfg.avatars": "แสดงรูปโปรไฟล์ GitHub ของคนที่ commit ในหน้าทีมของฉัน รูปโหลดจาก GitHub (`avatars.githubusercontent.com`) ถ้าอีเมลไม่ใช่แบบ noreply ของ GitHub จะถาม GitHub API หนึ่งครั้งต่อ commit ใหม่บน upstream",
   "cmd.push": "push แบบเช็กก่อน",
@@ -60,12 +60,15 @@
   "cmd.updateFromMain": "ดึง main ล่าสุดเข้า branch",
   "cmd.finishTask": "กลับไป main (งานเสร็จแล้ว)",
   "cmd.openPullRequest": "เปิด pull request",
-  "cfg.pullRequests.enabled": "ทำงานแบบ pull request: **เริ่มงานใหม่** แยก branch จาก main ล่าสุด **ส่งงานให้ทีมดู** push แล้วเปิด pull request ให้ และ PushPug จะบอกเมื่อถูก merge ถูกปิด หรือชนกับ main ใช้ระบบล็อกอิน GitHub ของ VS Code",
+  "cfg.pullRequests.enabled": "ทำงานแบบ pull request: **เริ่มงานใหม่** แยก branch จาก main ล่าสุด **ส่งงานให้ทีมดู** push แล้วเปิด pull request ให้ และ PushPug จะบอกเมื่อถูก merge ถูกปิด หรือชนกับ main ใช้ระบบล็อกอิน GitHub ของ VS Code หรือสำหรับ merge request บน GitLab ใช้ **PushPug: Sign In to GitLab**",
   "cfg.pullRequests.notifyTeam": "บอกเมื่อเพื่อนเปิด pull request ใหม่",
   "cfg.pullRequests.workflow": "commit บน main จะส่งให้ทีมแบบไหน แต่ละคนเลือกเองได้ คนหนึ่ง push เข้า main ตรง ๆ อีกคนใช้ pull request ตลอดก็ได้",
   "cfg.pullRequests.workflow.ask": "ถามทุกครั้ง: หน้า My Team มีให้เลือกทั้ง Push เข้า main และส่งเป็น pull request",
   "cfg.pullRequests.workflow.direct": "Push เข้า main ตรง ๆ ไม่เตือนเรื่อง pull request",
   "cfg.pullRequests.workflow.pullRequest": "ใช้ pull request ตลอด: commit บน main จะถูกย้ายไป branch งานแล้วส่งให้ทีมดู",
   "cmd.checkForUpdates": "Check for Updates · เช็กเวอร์ชันใหม่",
-  "cfg.updates.check": "วันละครั้ง เช็กบน GitHub ว่ามี PushPug เวอร์ชันใหม่ไหม แล้วเสนอติดตั้งให้ (เฉพาะที่ติดตั้งจากไฟล์ `.vsix` ถ้าติดตั้งจาก Marketplace จะอัปเดตเอง)"
+  "cfg.updates.check": "วันละครั้ง เช็กบน GitHub ว่ามี PushPug เวอร์ชันใหม่ไหม แล้วเสนอติดตั้งให้ (เฉพาะที่ติดตั้งจากไฟล์ `.vsix` ถ้าติดตั้งจาก Marketplace จะอัปเดตเอง)",
+  "cmd.gitlabSignIn": "Sign In to GitLab · ล็อกอิน GitLab",
+  "cmd.gitlabSignOut": "Sign Out of GitLab · ออกจาก GitLab",
+  "cfg.gitlab.hosts": "เครื่อง GitLab ที่ชื่อไม่มีคำว่า \"gitlab\" เช่น `git.example.com` โปรเจกต์บนนั้นจะได้ผล pipeline และ merge request เหมือนบน gitlab.com (ล็อกอินด้วย **PushPug: Sign In to GitLab**)"
 }

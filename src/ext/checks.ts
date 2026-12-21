@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
-import { fetchFailureDetail, type CheckSummary, type FailureDetail, type Requester } from '../core/checks';
+import { type CheckSummary, type ChecksResult, type FailureDetail, type Requester } from '../core/checks';
 import { ChecksTracker, type TrackerEvent } from '../core/checksTracker';
-import { githubSlug } from '../core/ciRuns';
+import { parseRemote, remoteFromKey, remoteKey, type Remote } from '../core/ciRuns';
+import { forgeApi } from '../core/forge';
+import { GitlabAuth, gitlabHosts } from './gitlab';
 import { upstreamRemoteUrl } from '../git/repo';
 import { runGit } from '../git/exec';
 import { repoKey } from '../core/storage';
@@ -13,6 +15,7 @@ import type { Scheduler } from './scheduler';
 import type { Alerts } from './alerts';
 
 const AUTH_ASKED_KEY = 'pushpug.checksAuthAsked';
+const GITLAB_ASKED_KEY = 'pushpug.gitlabAuthAsked';
 /** Timeline rows whose checks are looked up (newest first). */
 const TIMELINE_DEPTH = 8;
 /** A passing result keeps the mascot cheerful this long. */
@@ -60,12 +63,12 @@ export function fetchRequester(token: string): Requester {
 }
 
 interface RepoInfo {
-  slug: string | null;
+  remote: Remote | null;
   me: string;
 }
 
 /**
- * GitHub checks for the commits PushPug shows: the tip of each branch (alerts,
+ * GitHub checks and GitLab pipeline jobs for the commits PushPug shows: the tip of each branch (alerts,
  * status bar, mascot) and the newest timeline rows (badges). Polls only while
  * something is pending; says how it went.
  */
@@ -80,6 +83,8 @@ export class ChecksWatcher implements vscode.Disposable {
   private disposed = false;
   private token: string | undefined;
   signedIn = false;
+  /** GitLab sign-ins (one token per server). */
+  readonly gitlab: GitlabAuth;
   /** Set by the extension: pull / reveal the team view on a repo. */
   onPull: (root: string) => Promise<unknown> = async () => undefined;
   onReveal: (root: string, sha?: string) => void = () => undefined;
@@ -91,8 +96,11 @@ export class ChecksWatcher implements vscode.Disposable {
     private readonly alerts: Alerts,
     private readonly log: vscode.OutputChannel,
   ) {
-    this.item.name = 'PushPug · GitHub checks';
+    this.item.name = 'PushPug · GitHub / GitLab checks';
     this.tracker = new ChecksTracker(null, Date.now, () => this.pollMs());
+    this.gitlab = new GitlabAuth(context.secrets);
+    this.tracker.setFetcher((key, sha) => this.fetchChecks(key, sha));
+    context.subscriptions.push(this.gitlab, this.gitlab.onDidChange(() => (this.tracker.setFetcher((key, sha) => this.fetchChecks(key, sha)), this.emitter.fire(), this.schedule())));
     repos.onDidCheck((entry) => this.onCheck(entry));
     void this.refreshAuth();
     context.subscriptions.push(vscode.authentication.onDidChangeSessions((e) => e.provider.id === 'github' && void this.refreshAuth()));
@@ -110,8 +118,9 @@ export class ChecksWatcher implements vscode.Disposable {
 
   private async refreshAuth(): Promise<void> {
     const s = await session(false);
+    const had = this.token;
     this.token = s?.accessToken;
-    this.tracker.setRequester(this.token ? fetchRequester(this.token) : null);
+    if (this.token !== had) this.tracker.setFetcher((key, sha) => this.fetchChecks(key, sha));
     if (this.signedIn !== !!s) {
       this.signedIn = !!s;
       this.emitter.fire();
@@ -128,12 +137,38 @@ export class ChecksWatcher implements vscode.Disposable {
     if (s) {
       this.token = s.accessToken;
       this.signedIn = true;
-      this.tracker.setRequester(fetchRequester(s.accessToken));
+      this.tracker.setFetcher((key, sha) => this.fetchChecks(key, sha));
       if (!this.enabled) await saveSettings({ actionsEnabled: true });
       this.emitter.fire();
       this.schedule();
     }
     return !!s;
+  }
+
+  /** Who answers for a project: GitHub with VS Code's sign-in, or the GitLab server with its token. */
+  async requesterFor(remote: Remote): Promise<Requester | null> {
+    if (remote.forge === 'gitlab') return this.gitlab.requester(remote.host);
+    return this.token ? fetchRequester(this.token) : null;
+  }
+
+  /** GitLab servers of the open projects. */
+  async gitlabHostsInUse(): Promise<string[]> {
+    const infos = await Promise.all(this.repos.list().map((e) => this.repoInfo(e.root)));
+    return [...new Set(infos.flatMap((i) => (i.remote?.forge === 'gitlab' ? [i.remote.host] : [])))];
+  }
+
+  /** Sign in where this project lives. */
+  signInFor(remote: Remote): Promise<boolean> {
+    return remote.forge === 'gitlab' ? this.gitlab.signIn(remote.host) : this.signIn();
+  }
+
+  private async fetchChecks(key: string, sha: string): Promise<ChecksResult> {
+    const remote = remoteFromKey(key);
+    const request = await this.requesterFor(remote);
+    // Not signed in to GitHub: stay quiet, as always. A GitLab server: ask once (see askGitlabSignIn).
+    if (!request) return remote.forge === 'gitlab' ? { kind: 'needsAuth', forge: remote.host } : { kind: 'notFound' };
+    const r = await forgeApi(remote, request).checks(sha);
+    return r.kind === 'needsAuth' && remote.forge === 'gitlab' ? { kind: 'needsAuth', forge: remote.host } : r;
   }
 
   private async repoInfo(root: string): Promise<RepoInfo> {
@@ -142,7 +177,7 @@ export class ChecksWatcher implements vscode.Disposable {
     if (!i) {
       const url = await upstreamRemoteUrl(root);
       const me = (await runGit(root, ['config', 'user.email'])).stdout.trim().toLowerCase();
-      i = { slug: url ? githubSlug(url) : null, me };
+      i = { remote: url ? parseRemote(url, gitlabHosts()) : null, me };
       this.info.set(key, i);
     }
     return i;
@@ -152,8 +187,9 @@ export class ChecksWatcher implements vscode.Disposable {
   private async onCheck(entry: RepoEntry): Promise<void> {
     const sha = entry.snapshot?.upstreamSha;
     if (!this.enabled || !sha) return;
-    const { slug, me } = await this.repoInfo(entry.root);
-    if (!slug) return; // not github.com: the feature stays out of sight
+    const { remote, me } = await this.repoInfo(entry.root);
+    if (!remote) return; // neither GitHub nor GitLab: the feature stays out of sight
+    const slug = remoteKey(remote);
     const key = repoKey(entry.root);
     const tip = entry.recent.find((c) => c.sha === sha) ?? entry.snapshot?.incoming[0];
     const branch = entry.snapshot?.upstream ?? '';
@@ -169,9 +205,9 @@ export class ChecksWatcher implements vscode.Disposable {
   /** For the teammate-push alert: one quick look so it can say "checks running / failed". */
   async quickLine(entry: RepoEntry): Promise<string | undefined> {
     const sha = entry.snapshot?.upstreamSha;
-    if (!this.enabled || !sha || !this.token) return undefined;
-    const { slug } = await this.repoInfo(entry.root);
-    if (!slug) return undefined;
+    if (!this.enabled || !sha) return undefined;
+    const { remote } = await this.repoInfo(entry.root);
+    if (!remote || !(await this.requesterFor(remote))) return undefined;
     await this.onCheck(entry);
     // The alert waits 3 s at most; a later answer is still handled (tick() only reports each result once).
     await Promise.race([this.tick(), new Promise((r) => setTimeout(r, 3000))]);
@@ -212,7 +248,8 @@ export class ChecksWatcher implements vscode.Disposable {
 
   private async handle(events: TrackerEvent[]): Promise<void> {
     for (const ev of events) {
-      if (ev.type === 'needsAuth') await this.askSignIn();
+      if (ev.type === 'needsAuth' && ev.forge) await this.askGitlabSignIn(ev.forge);
+      else if (ev.type === 'needsAuth') await this.askSignIn();
       else if (ev.type === 'rateLimited') this.log.appendLine(`[checks] rate limited until ${ev.resetAt ? new Date(ev.resetAt).toLocaleTimeString() : '?'}`);
       else if (ev.type === 'pending') this.log.appendLine(`[checks] ${ev.sha.slice(0, 7)} running`);
       else if (ev.type === 'result') await this.onResult(ev);
@@ -302,6 +339,16 @@ export class ChecksWatcher implements vscode.Disposable {
     void vscode.window.showInformationMessage(t('checks.auth.off'));
   }
 
+  /** A project on a GitLab server nobody signed in to: offer it once per server. */
+  private async askGitlabSignIn(host: string): Promise<void> {
+    const asked = this.context.globalState.get<string[]>(GITLAB_ASKED_KEY, []);
+    if (asked.includes(host)) return;
+    await this.context.globalState.update(GITLAB_ASKED_KEY, [...asked, host]);
+    const yes = t('gitlab.btn.signIn');
+    const choice = await vscode.window.showInformationMessage(t('gitlab.ask', host), yes, t('checks.auth.no'));
+    if (choice === yes) await this.gitlab.signIn(host);
+  }
+
   // ---------- views ----------
 
   badge(sha: string): CheckBadge | undefined {
@@ -337,9 +384,10 @@ export class ChecksWatcher implements vscode.Disposable {
   async detail(root: string, sha: string, id: string): Promise<FailureDetail | undefined> {
     const s = this.tracker.summary(sha);
     const item = s?.items.find((i) => i.id === id);
-    const { slug } = await this.repoInfo(root);
-    if (!item || !slug || !this.token) return undefined;
-    return fetchFailureDetail(fetchRequester(this.token), slug, item);
+    const { remote } = await this.repoInfo(root);
+    const request = remote && (await this.requesterFor(remote));
+    if (!item || !remote || !request) return undefined;
+    return forgeApi(remote, request).failure(item);
   }
 
   private updateItem(): void {

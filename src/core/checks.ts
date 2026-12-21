@@ -135,7 +135,8 @@ export function summarize(items: CheckItem[]): CheckSummary {
 export type ChecksResult =
   | { kind: 'ok'; summary: CheckSummary; remaining?: number; resetAt?: number }
   | { kind: 'rateLimited'; resetAt?: number }
-  | { kind: 'needsAuth' }
+  /** `forge`: which sign-in is missing, when not GitHub's (e.g. a GitLab server). */
+  | { kind: 'needsAuth'; forge?: string }
   | { kind: 'notFound' }
   | { kind: 'error'; status: number };
 

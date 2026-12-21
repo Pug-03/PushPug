@@ -54,8 +54,8 @@ to fix it. It's made for people who are new to Git, and for everyone who'd rathe
 | **Undo** | Changed your mind? Everything goes back as it was: commits, staged and unstaged changes, new files. A pull that stopped at a conflict can be cancelled the same way | Press **Undo** on the card, or run **PushPug: Undo Last Merge**, within 10 minutes. At a conflict: **Cancel the pull** |
 | **Conflicts explained** | The files that clash, what happened in plain words, and the buttons to fix it. Images and other binary files get **Use mine** or **Use teammate's** | Open **My Team** and press **Fix** next to each file, then **Finish merge** |
 | **Push without surprises** | PushPug checks the remote first, so your push never runs into new code you haven't seen | Run **PushPug: Push (Check First)** |
-| **Test results from GitHub** | A badge on the latest commits, yours and your teammates': running, passed or failed | Press **Sign in with GitHub** in the setup wizard |
-| **Pull requests made easy** | A branch for each task, a pull request in one click, and a heads-up when it's merged or conflicts with main | Run **PushPug: Start New Task**, then press **Send for review** |
+| **Test results from GitHub and GitLab** | A badge on the latest commits, yours and your teammates': running, passed or failed, from GitHub Actions or GitLab CI pipelines. **Why did it fail?** shows the end of the log | GitHub: press **Sign in with GitHub** in the setup wizard. GitLab: run **PushPug: Sign In to GitLab** |
+| **Pull requests made easy** | A branch for each task, a pull request (a merge request on GitLab) in one click, and a heads-up when it's merged or conflicts with main | Run **PushPug: Start New Task**, then press **Send for review** |
 | **Your way to main** | Push straight to `main`, or always go through a pull request; each teammate picks their own | **PushPug Settings → GitHub** |
 | **Fast or frugal** | Checks every 10 s, 30 s or 60 s (battery saver), plus do-not-disturb hours and **Mute 1 hour** | **PushPug Settings**, or run **PushPug: Switch Check Mode** |
 | **New versions** | Pug tells you about an update and installs it in one click | Automatic, or run **PushPug: Check for Updates** |
@@ -67,7 +67,7 @@ to fix it. It's made for people who are new to Git, and for everyone who'd rathe
 |---|---|
 | **Computers** | macOS, Windows and Linux |
 | **Editors** | VS Code 1.90 or newer; also Cursor, VSCodium and Windsurf (from Open VSX) |
-| **Git hosts** | Watching, pulling, pushing, undo and conflict help work with any Git remote: GitHub, GitLab, Bitbucket or your own server. Test results and pull requests need GitHub |
+| **Git hosts** | Watching, pulling, pushing, undo and conflict help work with any Git remote: GitHub, GitLab, Bitbucket or your own server. Test results and pull requests work on GitHub and GitLab (gitlab.com or your company's GitLab server) |
 | **Languages** | English and Thai (ภาษาไทย) |
 | **Projects** | One project or several at once (a multi-root workspace) |
 | **Conflicts** | Text files, plus images and other binary files (**Use mine** or **Use teammate's**). On macOS and Windows, PushPug also stops a pull that would bring in two files whose names differ only in upper or lower case |
@@ -105,6 +105,7 @@ New to all this? The guide below goes one click at a time.
 
 1. **Install PushPug**: see [Quick start](#quick-start), or the step-by-step [Installation guide](#installation-guide).
 2. **Answer the setup wizard**: language, alerts, how often to check and GitHub. You can change every answer later.
+   On GitLab? Run **PushPug: Sign In to GitLab** too, for pipeline results and merge requests.
 3. **Open your project**: **File → Open Folder…**, and choose **Yes** when VS Code asks whether you trust it.
 4. **Click the paw icon** in the bar on the left to open **My Team**. **Up to date** at the bottom left means PushPug
    is watching.
@@ -770,7 +771,7 @@ adds it to `.gitignore` and leaves the file on your computer. Nothing is committ
 </td>
 </tr>
 
-<tr><td colspan="2"><h3>Test results on GitHub</h3></td></tr>
+<tr><td colspan="2"><h3>Test results on GitHub or GitLab</h3></td></tr>
 <tr>
 <td valign="top">
 <picture>
@@ -787,9 +788,10 @@ when a teammate's push you haven't pulled yet fails you get *“maybe don't pull
 
 **What to do:** click a badge to see every check. On a failed one press **Why did it fail?** for the failing
 step, the last 30 lines of its log, a hint in plain words (failing tests, install, lint, timeout, build) and
-**Open on GitHub**.
+**Open in browser**. On GitLab each pipeline job is one check, and the step is the job's name.
 
-*Needs a one-time sign-in to GitHub (wizard or **PushPug Settings → GitHub**). Only for github.com projects.*
+*Needs a one-time sign-in: to GitHub (wizard or **PushPug Settings → GitHub**), or to GitLab with **PushPug: Sign In to
+GitLab**, which asks for a personal access token with the `api` scope and opens the page that makes one.*
 
 </td>
 </tr>
@@ -880,7 +882,7 @@ on `main`.
    a few words about the task. PushPug makes a branch from the latest `main`; uncommitted work comes along.
 2. Work and commit as usual.
 3. Press **Send for review**. PushPug pushes the branch and opens the pull request on GitHub (using VS Code's
-   GitHub sign-in). Pressing it again later sends your new commits to the same pull request.
+   GitHub sign-in), or the merge request on GitLab (after **PushPug: Sign In to GitLab**). Pressing it again later sends your new commits to the same pull request.
 
 PushPug also tells you when a teammate opens a pull request.
 
@@ -1012,6 +1014,7 @@ pushes and pull requests you missed are announced afterwards. Test results aren'
 | `pushpug.pullRequests.enabled` | on | Start New Task / Send for Review, pull request alerts |
 | `pushpug.pullRequests.workflow` | ask | how your commits on main reach the team: `ask` (both buttons), `direct` (push straight to main, no reminders) or `pullRequest` (always via pull request). Each person picks their own |
 | `pushpug.pullRequests.notifyTeam` | on | tell me when a teammate opens a pull request |
+| `pushpug.gitlab.hosts` | `[]` | GitLab servers whose name doesn't contain "gitlab", e.g. `git.example.com` |
 | `pushpug.updates.check` | on | once a day, look on GitHub for a newer PushPug (only for copies installed from a `.vsix`) |
 | `pushpug.language` / `pushpug.theme` | auto · system | Thai or English; light, dark or match VS Code |
 
@@ -1022,6 +1025,9 @@ pushes and pull requests you missed are announced afterwards. Test results aren'
 - For **github.com** projects only, and only if enabled: test results and pull requests go through GitHub's API with **VS Code's built-in GitHub sign-in**. PushPug never asks you to paste a token and never
   saves one. While tests are running it asks every 20–30 s (slower to save battery) and stops when they pass. A failed result is
   looked at again every 5 minutes, in case someone runs it again. It slows down by itself near GitHub's rate limit.
+- For **GitLab** projects, only after **PushPug: Sign In to GitLab**: pipeline results and merge requests go through that
+  GitLab server's API with a personal access token you make (scope `api`). It's kept in VS Code's secret storage (your
+  system's keychain) and sent only to that server. **PushPug: Sign Out of GitLab** removes it.
 - **Profile pictures** load from GitHub, with or without a sign-in, also in other projects when an author uses a GitHub
   noreply e-mail. Turn them off with `pushpug.avatars`.
 - **Update check:** once a day PushPug asks GitHub for the latest PushPug release (no sign-in, nothing about

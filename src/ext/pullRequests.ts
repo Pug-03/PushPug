@@ -16,18 +16,10 @@ import {
   type TaskBase,
   type BranchResult,
 } from '../git/branches';
-import {
-  findPullRequest,
-  createPullRequest,
-  listOpenPullRequests,
-  currentLogin,
-  compareUrl,
-  prTitle,
-  prBody,
-  type PullRequest,
-} from '../core/pullRequests';
-import type { Requester } from '../core/checks';
-import { githubSlug } from '../core/ciRuns';
+import { prTitle, prBody, type PullRequest } from '../core/pullRequests';
+import { forgeApi, newPrUrl, prListUrl, type ForgeApi } from '../core/forge';
+import { parseRemote, remoteKey, type Remote } from '../core/ciRuns';
+import { gitlabHosts } from './gitlab';
 import { listFiles } from '../core/messages';
 import { repoKey } from '../core/storage';
 import { readSettings, type PrWorkflow } from './settings';
@@ -48,7 +40,8 @@ const TITLES_KEY = 'pushpug.taskTitles';
 
 interface RepoPr {
   base: TaskBase | null;
-  slug: string | null;
+  /** The GitHub / GitLab project of the task's remote. */
+  remote: Remote | null;
   branch: string | null;
   /** Commits on this branch that main doesn't have. */
   unpushed: number;
@@ -89,8 +82,8 @@ export class PullRequests implements vscode.Disposable {
   private readonly running = new Set<Promise<unknown>>();
   private readonly checked: vscode.Disposable;
   readonly onDidChange = this.emitter.event;
-  /** Signed-in GitHub login; only a successful answer is kept. */
-  private login: string | undefined;
+  /** Signed-in login per forge (GitHub, each GitLab server); only a successful answer is kept. */
+  private readonly logins = new Map<string, string>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -117,15 +110,20 @@ export class PullRequests implements vscode.Disposable {
     return readSettings().prEnabled;
   }
 
-  private async request(): Promise<Requester | null> {
+  /** GitHub through VS Code's sign-in; a GitLab server with its token. */
+  private async api(remote: Remote): Promise<ForgeApi | null> {
+    if (remote.forge === 'gitlab') {
+      const request = await this.ci.gitlab?.requester(remote.host);
+      return request ? forgeApi(remote, request) : null;
+    }
     const token = await this.ci.githubToken();
-    return token ? fetchRequester(token) : null;
+    return token ? forgeApi(remote, fetchRequester(token)) : null;
   }
 
-  private async slugOf(root: string, base: TaskBase | null): Promise<string | null> {
+  private async remoteOf(root: string, base: TaskBase | null): Promise<Remote | null> {
     if (!base) return null;
     const r = await runGit(root, ['remote', 'get-url', base.remote]);
-    return r.code === 0 ? githubSlug(r.stdout.trim()) : null;
+    return r.code === 0 ? parseRemote(r.stdout.trim(), gitlabHosts()) : null;
   }
 
   /** After every check of a repo: where the task stands, and its pull request. */
@@ -152,14 +150,14 @@ export class PullRequests implements vscode.Disposable {
 
   private async check(entry: RepoEntry, key: string, force: boolean): Promise<void> {
     const base = await taskBase(entry.root).catch(() => null);
-    const slug = await this.slugOf(entry.root, base);
+    const remote = await this.remoteOf(entry.root, base);
     const branch = entry.snapshot?.branch ?? null;
     const unpushed = base ? (await commitsNotOnBase(entry.root, base.baseRef)).length : 0;
     const prev = this.state.get(key);
     const sameBranch = prev?.lookedBranch === branch;
     const s: RepoPr = {
       base,
-      slug,
+      remote,
       branch,
       unpushed,
       pr: prev && prev.prBranch === branch ? prev.pr : null,
@@ -168,15 +166,16 @@ export class PullRequests implements vscode.Disposable {
       nextLookAt: sameBranch ? prev!.nextLookAt : 0,
     };
     this.state.set(key, s);
-    const request = slug ? await this.request() : null;
-    if (request && slug && base && branch && branch !== base.base && (force || Date.now() >= s.nextLookAt)) {
+    const api = remote ? await this.api(remote) : null;
+    const slug = remote ? remoteKey(remote) : null;
+    if (api && slug && base && branch && branch !== base.base && (force || Date.now() >= s.nextLookAt)) {
       s.lookedBranch = branch;
       s.nextLookAt = Date.now() + OWN_PR_GAP_MS;
-      const found = await findPullRequest(request, slug, branch);
+      const found = await api.findPr(branch);
       if (found.kind === 'ok') {
         s.pr = found.pr;
         s.prBranch = branch;
-        if (found.pr) this.later(this.onOwnPr(entry, slug, found.pr));
+        if (found.pr) this.later(this.onOwnPr(entry, remote!, found.pr));
       } else {
         // Rate limited: wait for GitHub's reset instead of asking again every minute.
         if (found.kind === 'rateLimited') s.nextLookAt = Math.max(s.nextLookAt, found.resetAt ?? Date.now() + 15 * 60_000);
@@ -184,9 +183,9 @@ export class PullRequests implements vscode.Disposable {
       }
     }
     this.emitter.fire();
-    if (request && slug && readSettings().prNotifyTeam && Date.now() - (this.teamLookedAt.get(slug) ?? 0) >= TEAM_PR_GAP_MS) {
+    if (api && remote && slug && readSettings().prNotifyTeam && Date.now() - (this.teamLookedAt.get(slug) ?? 0) >= TEAM_PR_GAP_MS) {
       this.teamLookedAt.set(slug, Date.now());
-      this.later(this.checkTeamPrs(entry, request, slug));
+      this.later(this.checkTeamPrs(entry, api, remote));
     }
   }
 
@@ -198,11 +197,11 @@ export class PullRequests implements vscode.Disposable {
   }
 
   /** Say so when my pull request gets merged, closed, or starts to conflict with main. */
-  private async onOwnPr(entry: RepoEntry, slug: string, pr: PullRequest): Promise<void> {
+  private async onOwnPr(entry: RepoEntry, remote: Remote, pr: PullRequest): Promise<void> {
     // Quiet hours / snooze: don't mark it as told; it's announced on the first check afterwards.
     // (announced() remembers what was told, so later checks don't repeat it.)
     if (this.alerts.isQuiet()) return;
-    const id = `${slug}#${pr.number}`;
+    const id = `${remoteKey(remote)}#${pr.number}`;
     if (pr.status === 'merged') {
       if (this.announced(`${id}:merged`)) return;
       const back = t('pr.btn.backToMain');
@@ -210,7 +209,7 @@ export class PullRequests implements vscode.Disposable {
       if (choice === back) await this.finishTask(entry.root);
     } else if (pr.status === 'closed') {
       if (this.announced(`${id}:closed`)) return;
-      const open = t('pr.btn.open');
+      const open = t('pr.btn.open', forgeName(remote));
       const choice = await this.alerts.announce({ root: entry.root, level: 'warn', title: t('pr.closed', pr.number), body: pr.title, buttons: [open] });
       if (choice === open) await vscode.env.openExternal(vscode.Uri.parse(pr.url));
     } else if (pr.status === 'conflict') {
@@ -222,23 +221,29 @@ export class PullRequests implements vscode.Disposable {
   }
 
   /** A teammate opened a pull request: tell once per pull request. The first look only remembers what's there. */
-  private async checkTeamPrs(entry: RepoEntry, request: Requester, slug: string): Promise<void> {
-    const open = await listOpenPullRequests(request, slug);
+  private async checkTeamPrs(entry: RepoEntry, api: ForgeApi, remote: Remote): Promise<void> {
+    const slug = remoteKey(remote);
+    const open = await api.listOpen();
     if (!open) return;
     // Without knowing who "me" is, my own pull requests would look like a teammate's.
-    this.login ??= (await currentLogin(request)) ?? undefined;
-    if (!this.login) return;
+    const who = remote.forge === 'gitlab' ? `gitlab:${remote.host}` : 'github';
+    if (!this.logins.has(who)) {
+      const login = await api.login();
+      if (login) this.logins.set(who, login);
+    }
+    const me = this.logins.get(who);
+    if (!me) return;
     const all = this.context.globalState.get<Record<string, number[]>>(SEEN_KEY, {});
     const firstLook = !all[slug];
     const seen = new Set(all[slug] ?? []);
-    const fresh = open.filter((p) => !seen.has(p.number) && p.author !== this.login);
+    const fresh = open.filter((p) => !seen.has(p.number) && p.author !== me);
     // Quiet hours / snooze: leave them unseen so they're announced afterwards.
     if (!firstLook && fresh.length && this.alerts.isQuiet()) return;
     all[slug] = [...new Set([...seen, ...open.map((p) => p.number)])].slice(-300);
     await this.context.globalState.update(SEEN_KEY, all);
     if (firstLook) return;
     for (const pr of fresh.slice(0, 3)) {
-      const view = t('pr.btn.open');
+      const view = t('pr.btn.open', forgeName(remote));
       const choice = await this.alerts.announce({ root: entry.root, level: 'info', title: t('pr.teamOpened', pr.author, pr.number), body: pr.title, buttons: [view] });
       if (choice === view) await vscode.env.openExternal(vscode.Uri.parse(pr.url));
     }
@@ -394,34 +399,35 @@ export class PullRequests implements vscode.Disposable {
       await showGitError(pushed.message, pushed.kind === 'error' ? pushed.code : 'other');
       return;
     }
-    const slug = await this.slugOf(entry.root, base);
-    if (!slug) {
+    const remote = await this.remoteOf(entry.root, base);
+    if (!remote) {
       void vscode.window.showInformationMessage(t('pr.send.pushedOnly', target));
       return;
     }
-    let request = await this.request();
-    if (!request && (await this.ci.signIn())) request = await this.request();
+    let api = await this.api(remote);
+    const signIn = () => (remote.forge === 'gitlab' ? this.ci.gitlab?.signIn(remote.host) ?? Promise.resolve(false) : this.ci.signIn());
+    if (!api && (await signIn())) api = await this.api(remote);
     const title = this.titles()[`${repoKey(entry.root)}|${target}`] || prTitle(commits, target);
     const fallback = async (why: string) => {
-      this.log.appendLine(`[pr] ${entry.name}: opening the GitHub page instead (${why})`);
-      const open = t('pr.btn.finishOnGitHub');
-      const choice = await vscode.window.showInformationMessage(t('pr.send.finishOnGitHub', target), open);
-      if (choice === open) await vscode.env.openExternal(vscode.Uri.parse(compareUrl(slug, base.base, target)));
+      this.log.appendLine(`[pr] ${entry.name}: opening the ${forgeName(remote)} page instead (${why})`);
+      const open = t('pr.btn.finishOnGitHub', forgeName(remote));
+      const choice = await vscode.window.showInformationMessage(t('pr.send.finishOnGitHub', target, forgeName(remote)), open);
+      if (choice === open) await vscode.env.openExternal(vscode.Uri.parse(newPrUrl(remote, base.base, target)));
     };
-    if (!request) return fallback('not signed in');
-    const existing = await findPullRequest(request, slug, target);
+    if (!api) return fallback('not signed in');
+    const existing = await api.findPr(target);
     if (existing.kind === 'ok' && existing.pr && (existing.pr.status === 'open' || existing.pr.status === 'draft' || existing.pr.status === 'conflict')) {
-      await this.afterSend(entry, existing.pr, t('pr.send.updated', existing.pr.number));
+      await this.afterSend(entry, existing.pr, t('pr.send.updated', existing.pr.number), remote);
       return;
     }
-    const created = await createPullRequest(request, slug, { title, body: prBody(commits), head: target, base: base.base });
+    const created = await api.createPr({ title, body: prBody(commits), head: target, base: base.base });
     this.log.appendLine(`[pr] ${entry.name}: create → ${created.kind}${created.kind === 'error' ? ` ${created.status} ${created.message ?? ''}` : ''}`);
-    if (created.kind === 'created' || created.kind === 'exists') await this.afterSend(entry, created.pr, t('pr.send.opened', created.pr.number));
+    if (created.kind === 'created' || created.kind === 'exists') await this.afterSend(entry, created.pr, t('pr.send.opened', created.pr.number), remote);
     else if (created.kind === 'noCommits') void vscode.window.showInformationMessage(t('pr.send.nothing', base.base));
     else await fallback(created.kind);
   }
 
-  private async afterSend(entry: RepoEntry, pr: PullRequest, text: string): Promise<void> {
+  private async afterSend(entry: RepoEntry, pr: PullRequest, text: string, remote: Remote): Promise<void> {
     const s = this.state.get(repoKey(entry.root));
     if (s) {
       s.pr = pr;
@@ -430,7 +436,7 @@ export class PullRequests implements vscode.Disposable {
       s.nextLookAt = Date.now() + OWN_PR_GAP_MS;
     }
     this.emitter.fire();
-    const open = t('pr.btn.open');
+    const open = t('pr.btn.open', forgeName(remote));
     const choice = await vscode.window.showInformationMessage(text, open);
     if (choice === open) await vscode.env.openExternal(vscode.Uri.parse(pr.url));
   }
@@ -487,10 +493,10 @@ export class PullRequests implements vscode.Disposable {
     if (!ctx) return;
     const s = this.state.get(repoKey(ctx.entry.root));
     const branch = ctx.entry.snapshot?.branch;
-    const slug = s?.slug ?? (await this.slugOf(ctx.entry.root, ctx.base));
+    const remote = s?.remote ?? (await this.remoteOf(ctx.entry.root, ctx.base));
     if (s?.pr && s.prBranch === branch) await vscode.env.openExternal(vscode.Uri.parse(s.pr.url));
-    else if (slug && branch && branch !== ctx.base.base) await vscode.env.openExternal(vscode.Uri.parse(compareUrl(slug, ctx.base.base, branch)));
-    else if (slug) await vscode.env.openExternal(vscode.Uri.parse(`https://github.com/${slug}/pulls`));
+    else if (remote && branch && branch !== ctx.base.base) await vscode.env.openExternal(vscode.Uri.parse(newPrUrl(remote, ctx.base.base, branch)));
+    else if (remote) await vscode.env.openExternal(vscode.Uri.parse(prListUrl(remote)));
   }
 
   /** Look again right now (e.g. the team view became visible). */
@@ -508,7 +514,7 @@ export class PullRequests implements vscode.Disposable {
       branch: s.branch,
       onBase: s.branch === s.base.base,
       unpushed: s.unpushed,
-      github: !!s.slug,
+      github: !!s.remote,
       workflow: readSettings().prWorkflow,
       pr: pr ? { number: pr.number, title: pr.title, url: pr.url, status: pr.status } : null,
     };
@@ -518,4 +524,9 @@ export class PullRequests implements vscode.Disposable {
     this.checked.dispose();
     this.emitter.dispose();
   }
+}
+
+/** "GitHub", or "GitLab" (any GitLab server). */
+function forgeName(remote: Remote): string {
+  return remote.forge === 'gitlab' ? 'GitLab' : 'GitHub';
 }

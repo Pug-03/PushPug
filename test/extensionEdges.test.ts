@@ -367,7 +367,7 @@ describe('pulling', () => {
     const prs = new PullRequests(context(), repos, new Actions(repos, { clear() {} } as any, log), { isQuiet: () => true } as any, { githubToken: async () => null } as any, log);
     let looked = 0;
     let done = 0;
-    (prs as any).slugOf = async () => {
+    (prs as any).remoteOf = async () => {
       looked++;
       await sleep(150);
       done++;
@@ -398,7 +398,7 @@ describe('pulling', () => {
     await settled(repos);
     const actions = new Actions(repos, { clear() {} } as any, log);
     const prs = new PullRequests(context(), repos, actions, { isQuiet: () => true, announce: async () => undefined } as any, { githubToken: async () => 'x', signIn: async () => true } as any, log);
-    (prs as any).slugOf = async () => 'o/r';
+    (prs as any).remoteOf = async () => ({ forge: 'github', slug: 'o/r' });
     const created: string[] = [];
     globalThis.fetch = (async (_url: string, o: any) => {
       const json = o?.method === 'POST' ? { number: 7, title: 'x', html_url: 'https://github.com/o/r/pull/7', state: 'open', user: { login: 'bob' }, head: { ref: 'task/x', sha: 'a' }, base: { ref: 'main' } } : [];
@@ -409,6 +409,35 @@ describe('pulling', () => {
     await prs.sendForReview(t.root);
     assert.deepEqual(created, ['task/x'], texts().join(' | '));
     assert.match(texts().at(-1)!, /#7/);
+    await prs.idle();
+    prs.dispose();
+  });
+
+  test('"Send for review" opens a GitLab merge request with the GitLab sign-in', async () => {
+    const t = await team();
+    await git(t.bob, ['checkout', '-q', '-b', 'task/y']);
+    write(t.bob, 'y.txt', 'y\n');
+    await commitAll(t.bob, 'y');
+    const repos = manager(t.root);
+    await repos.discover();
+    await settled(repos);
+    const actions = new Actions(repos, { clear() {} } as any, log);
+    const sent: unknown[] = [];
+    const gitlab: any = async (path: string, o?: { method?: string; body?: unknown }) => {
+      if (o?.method === 'POST') {
+        sent.push([path, o.body]);
+        return { status: 201, json: { iid: 5, title: 'y', web_url: 'https://gitlab.com/g/p/-/merge_requests/5', state: 'opened', source_branch: 'task/y', target_branch: 'main' } };
+      }
+      return { status: 200, json: [] };
+    };
+    const ci = { githubToken: async () => undefined, signIn: async () => false, gitlab: { requester: async (host: string) => (host === 'gitlab.com' ? gitlab : null) } };
+    const prs = new PullRequests(context(), repos, actions, { isQuiet: () => true, announce: async () => undefined } as any, ci as any, log);
+    (prs as any).remoteOf = async () => ({ forge: 'gitlab', host: 'gitlab.com', slug: 'g/p' });
+    stub.shown.length = 0;
+    await prs.sendForReview(t.root);
+    assert.deepEqual(sent.map((x: any) => x[0]), ['/projects/g%2Fp/merge_requests'], texts().join(' | '));
+    assert.equal((sent[0] as any)[1].source_branch, 'task/y');
+    assert.match(texts().at(-1)!, /#5/);
     await prs.idle();
     prs.dispose();
   });

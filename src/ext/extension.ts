@@ -105,6 +105,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const updates = new Updates(context, log);
   context.subscriptions.push(updates);
   cmd('pushpug.checkForUpdates', () => updates.check(true));
+  /** The GitLab server to sign in to: the one the open projects use, else ask. */
+  const gitlabHost = async (): Promise<string | undefined> => {
+    const hosts = await ci.gitlabHostsInUse();
+    if (hosts.length === 1) return hosts[0];
+    if (hosts.length > 1) return vscode.window.showQuickPick(hosts, { placeHolder: t('gitlab.pickHost') });
+    const typed = await vscode.window.showInputBox({ prompt: t('gitlab.hostPrompt'), value: 'gitlab.com', ignoreFocusOut: true });
+    return typed?.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase() || undefined;
+  };
+  cmd('pushpug.gitlabSignIn', async () => {
+    const host = await gitlabHost();
+    if (host) await ci.gitlab.signIn(host);
+  });
+  cmd('pushpug.gitlabSignOut', async () => {
+    const hosts = (await Promise.all([...new Set([...(await ci.gitlabHostsInUse()), 'gitlab.com'])].map(async (h) => ((await ci.gitlab.token(h)) ? h : null)))).filter((h): h is string => !!h);
+    const host = hosts.length > 1 ? await vscode.window.showQuickPick(hosts, { placeHolder: t('gitlab.pickHost') }) : hosts[0];
+    if (!host) return hosts.length ? undefined : void vscode.window.showInformationMessage(t('gitlab.signOut.none'));
+    await ci.gitlab.signOut(host);
+  });
   // Not in the Command Palette: lets the smoke test see what the team view reported.
   cmd('pushpug._diag', () => team.diag);
   cmd('pushpug.openSettings', (section?: string) => SettingsPage.show(context, freqDeps, desktop, typeof section === 'string' ? section : undefined));

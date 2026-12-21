@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **GitLab:** pipeline results (with **Why did it fail?**) and merge requests work on gitlab.com and on your company's
+  GitLab server, like on GitHub. Sign in once with **PushPug: Sign In to GitLab** (a personal access token, kept in the
+  system keychain). Servers without "gitlab" in their name go in `pushpug.gitlab.hosts`
 - **Cancel a pull that stopped at a conflict:** **Cancel the pull** in My Team (and in the conflict pop-up, or
   **PushPug: Undo Last Merge**) puts everything back as it was before the pull, uncommitted work included. It asks first
   when you already edited a conflicted file, and cancels nothing when you changed other files since. Also for

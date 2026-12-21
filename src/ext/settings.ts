@@ -150,7 +150,7 @@ export async function writeMode(mode: Mode): Promise<void> {
 /** Every PushPug setting back to its default (removed from User settings). */
 export async function resetAllSettings(): Promise<void> {
   const c = vscode.workspace.getConfiguration('pushpug');
-  const keys = ['mode', 'updates.check', ...Object.values(SETTING_KEYS), ...Object.values(FREQUENCY_KEYS)];
+  const keys = ['mode', 'updates.check', 'gitlab.hosts', ...Object.values(SETTING_KEYS), ...Object.values(FREQUENCY_KEYS)];
   for (const k of keys) {
     if (c.inspect(k)?.globalValue !== undefined) await c.update(k, undefined, vscode.ConfigurationTarget.Global);
   }
