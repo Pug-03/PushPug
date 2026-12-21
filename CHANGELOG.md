@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Pug has a softer look:** a real pug's head shape instead of a circle, tapered forehead folds and brows instead of a
+  diamond and dots, a mask that blends into the fur, floppier ears and gentle shading. In the merge pose Pug now tugs a
+  twisted cotton rope (red on your side, blue on the team's). Every expression and animation stays the same
 - **Conflicts in binary files can be settled:** images, `.DS_Store` and other files that aren't text get **Use mine** and
   **Use teammate's** in My Team instead of buttons that did nothing. The same goes for a file one side changed and the
   other deleted. PushPug works out which side is yours for a merge, for uncommitted work and for a rebase

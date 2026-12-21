@@ -13,9 +13,11 @@
   var K = {
     ink: '#3b2230',
     fur: '#f3c48f',
+    brow: '#a8683f',
     furShade: '#dfa26e',
     furLight: '#fbd9ad',
     dark: '#6e3b35',
+    darkLight: '#8a4d42',
     darkShade: '#542b28',
     eye: '#24141a',
     iris: '#6b4a3c',
@@ -24,11 +26,14 @@
     blush: '#f39a92',
     star: '#f2bd4b',
     tear: '#7cc8ff',
-    teal: '#1f9e89',
     coral: '#ff7a59',
+    // A dog's tug rope: cream twisted with red on your side, blue on the team's.
+    rope: '#f4e6cc',
+    ropeRed: '#d9534a',
+    ropeBlue: '#3d7bd1',
     nose: '#a07068'
   };
-  var W = 3.6;
+  var W = 3.2;
 
   // ---------- drawing helpers (everything is a path) ----------
   function oval(cx, cy, rx, ry) {
@@ -37,6 +42,10 @@
       'C' + (cx + rx * k) + ' ' + (cy - ry) + ' ' + (cx + rx) + ' ' + (cy - ry * k) + ' ' + (cx + rx) + ' ' + cy +
       'C' + (cx + rx) + ' ' + (cy + ry * k) + ' ' + (cx + rx * k) + ' ' + (cy + ry) + ' ' + cx + ' ' + (cy + ry) +
       'C' + (cx - rx * k) + ' ' + (cy + ry) + ' ' + (cx - rx) + ' ' + (cy + ry * k) + ' ' + (cx - rx) + ' ' + cy + 'Z';
+  }
+  /** A fold that tapers to nothing at both ends: from a to b, bending through c, `t` thick in the middle. */
+  function crease(ax, ay, cx, cy, bx, by, t) {
+    return 'M' + ax + ' ' + ay + 'Q' + cx + ' ' + cy + ' ' + bx + ' ' + by + 'Q' + cx + ' ' + (cy + t) + ' ' + ax + ' ' + ay + 'Z';
   }
   function shape(d, fill, w, extra) {
     return '<path d="' + d + '" fill="' + fill + '" stroke="' + K.ink + '" stroke-width="' + (w || W) + '" stroke-linejoin="round" stroke-linecap="round"' + (extra || '') + '/>';
@@ -60,25 +69,39 @@
       'C' + (cx + 14 * s) + ' ' + (cy - 12 * s) + ' ' + (cx + 14 * s) + ' ' + (cy + 1 * s) + ' ' + cx + ' ' + (cy + 10 * s) + 'Z';
   }
 
+  /**
+   * Brows: a fold of darker fur that tapers at both ends, just above the eye. `side` 1 is the
+   * left brow, -1 mirrors it. The inner end (towards the nose) rises when worried, drops when angry.
+   */
+  function brows(side) {
+    var X = function (x) { return side > 0 ? x : 200 - x; };
+    var b = function (outer, mid, inner) { return crease(X(outer[0]), outer[1], X(mid[0]), mid[1], X(inner[0]), inner[1], 5.6); };
+    return { rest: b([57, 72], [68, 63], [81, 69]), up: b([56, 65], [68, 54], [81, 61]), worried: b([58, 72], [70, 63], [81, 60]), angry: b([57, 66], [70, 63], [82, 73]) };
+  }
+
   // ---------- shapes (viewBox 0 -24 200 220; head centre ≈ 100,100) ----------
   var P = {
-    head: 'M100 36C132 35 158 52 164 80C168 102 162 126 146 142C132 156 116 162 100 162C84 162 68 156 54 142C38 126 32 102 36 80C42 52 68 37 100 36Z',
-    headShade: 'M30 128C56 152 144 152 170 124L170 170L30 170Z',
-    headLight: 'M52 58C64 44 84 40 104 41C86 46 70 54 60 68Z',
-    muzzle: 'M72 104C80 96 92 94 100 97C108 94 120 96 128 104C136 112 138 126 132 136C126 146 114 151 100 151C86 151 74 146 68 136C62 126 64 112 72 104Z',
-    muzzleShade: 'M56 134C76 150 124 150 144 132L144 160L56 160Z',
+    // A pug's head: wide at the cheeks, a little flat on top, the jowls hanging past the jaw.
+    head: 'M100 38C127 37 150 46 160 65C167 79 168 95 166 108C172 117 172 131 164 140C151 155 127 164 100 164C73 164 49 155 36 140C28 131 28 117 34 108C32 95 33 79 40 65C50 46 73 37 100 38Z',
+    chinShade: 'M58 146C76 162 124 162 142 146C150 140 160 132 166 124L172 172L28 172L34 124C40 132 50 140 58 146Z',
+    // Forehead folds, thickest in the middle, and two tufts of fur on the cheeks.
+    folds: [crease(84, 56, 100, 49, 116, 56, 3.2), crease(80, 66, 100, 57, 120, 66, 3.6), crease(95, 74, 100, 70, 105, 74, 2.2)],
+    tufts: 'M37 118C33 122 33 127 35 131M41 125C38 129 38 133 40 136M163 118C167 122 167 127 165 131M159 125C162 129 162 133 160 136',
+    // The dark mask: dips over the nose, the lips hang a little lower at the sides than in the middle.
+    muzzle: 'M100 99C108 94 121 95 129 102C138 109 141 121 138 131C136 141 129 148 119 151C112 153 106 151 100 149C94 151 88 153 81 151C71 148 64 141 62 131C59 121 62 109 71 102C79 95 92 94 100 99Z',
+    muzzleShade: 'M56 132C70 144 84 150 100 149C116 150 130 144 144 132L146 162L54 162Z',
     // Ears: rounded folded flaps in every variant, same anatomy point for point,
     // so they morph without any sharp corner showing up in between.
-    earL: { rest: 'M66 46C55 38 40 40 31 49C23 58 20 75 23 88C26 98 37 98 41 88C47 75 56 60 66 46Z', up: 'M66 46C57 38 45 35 35 39C26 43 22 52 25 62C28 70 37 69 43 63C49 58 58 54 66 46Z', down: 'M64 50C53 45 38 52 31 63C24 74 24 94 27 106C30 116 41 114 44 103C49 88 56 67 64 50Z' },
-    earR: { rest: 'M134 46C145 38 160 40 169 49C177 58 180 75 177 88C174 98 163 98 159 88C153 75 144 60 134 46Z', up: 'M134 46C143 38 155 35 165 39C174 43 178 52 175 62C172 70 163 69 157 63C151 58 142 54 134 46Z', down: 'M136 50C147 45 162 52 169 63C176 74 176 94 173 106C170 116 159 114 156 103C151 88 144 67 136 50Z' },
+    earL: { rest: 'M66 46C54 40 39 44 31 55C24 65 23 80 27 92C30 101 40 100 43 91C47 79 54 61 66 46Z', up: 'M66 46C57 38 45 35 35 39C26 43 22 52 25 62C28 70 37 69 43 63C49 58 58 54 66 46Z', down: 'M64 50C53 45 38 52 31 63C24 74 24 94 27 106C30 116 41 114 44 103C49 88 56 67 64 50Z' },
+    earR: { rest: 'M134 46C146 40 161 44 169 55C176 65 177 80 173 92C170 101 160 100 157 91C153 79 146 61 134 46Z', up: 'M134 46C143 38 155 35 165 39C174 43 178 52 175 62C172 70 163 69 157 63C151 58 142 54 134 46Z', down: 'M136 50C147 45 162 52 169 63C176 74 176 94 173 106C170 116 159 114 156 103C151 88 144 67 136 50Z' },
     // Brow spots, like a dog's tan points: they move up, together or apart with the mood.
-    browL: { rest: oval(70, 68, 5.5, 3.8), up: oval(69, 60, 5.5, 3.8), worried: oval(75, 63, 5.5, 3.8), angry: oval(75, 72, 5.5, 3.8) },
-    browR: { rest: oval(130, 68, 5.5, 3.8), up: oval(131, 60, 5.5, 3.8), worried: oval(125, 63, 5.5, 3.8), angry: oval(125, 72, 5.5, 3.8) },
-    diamond: 'M100 50L106 58L100 66L94 58Z',
-    wrinkle: 'M86 76C92 72 108 72 114 76',
-    noseRoll: 'M76 112C86 106 114 106 124 112',
-    nose: 'M92 112C94 107 106 107 108 112C110 117 105 121 100 121C95 121 90 117 92 112Z',
-    noseLight: 'M95 111C97 109 101 109 103 110C101 112 97 112 95 111Z',
+    // Turned with the mood: the inner end goes up when worried, down when angry.
+    browL: brows(1),
+    browR: brows(-1),
+    noseRoll: crease(74, 110, 100, 98, 126, 110, 5),
+    nose: 'M88 111C89 105 111 105 112 111C113 117 106 122 100 122C94 122 87 117 88 111Z',
+    noseLight: 'M93 109C97 107 103 107 107 109C103 111 97 111 93 109Z',
+    nostrils: 'M93 115C94 117 96 117 97 116M107 115C106 117 104 117 103 116',
     philtrum: 'M100 121L100 128',
     mouth: {
       w: 'M86 132C91 138 96 138 100 132C104 138 109 138 114 132',
@@ -91,8 +114,8 @@
     bark: 'M86 126C92 122 108 122 114 126C116 138 110 148 100 148C90 148 84 138 86 126Z',
     barkTongue: 'M91 141C94 137 106 137 109 141C105 146 95 146 91 141Z',
     tongueOut: 'M94 134C93 146 107 146 106 134C103 136 97 136 94 134Z',
-    ropeA: 'M-4 138C22 126 50 146 76 134',
-    ropeB: 'M204 138C178 126 150 146 124 134',
+    ropeA: 'M-6 132C18 148 52 150 76 136',
+    ropeB: 'M206 132C182 148 148 150 124 136',
     question: 'M150 -6C152 -16 168 -16 168 -6C168 2 158 2 158 10M158 18L158 18.5',
     z: 'M0 0L8 0L0 8L8 8',
     barkL: 'M30 116C24 110 22 102 24 94M40 112C36 108 34 102 35 96',
@@ -102,12 +125,12 @@
   };
   var EYES = { L: [66, 92], R: [134, 92] };
 
-  function eye(side) {
+  function eye(side, u) {
     var c = EYES[side];
     var x = c[0], y = c[1];
     var o = [];
     o.push('<g class="p-eye' + side + '">');
-    o.push(flat(oval(x, y + 1, 18, 17), K.patch));
+    o.push(flat(oval(x, y + 1, 21, 19), 'url(#' + u + 'patch)'));
     // open eye: the "look" group moves, the "open" group blinks
     o.push('<g class="p-open' + side + '"><g class="p-look' + side + '">' +
       shape(oval(x, y, 12.5, 12.2), K.eye) +
@@ -127,6 +150,24 @@
 
   var uid = 0;
 
+  /** A twisted cotton rope: ink edge, cream core, coloured bands, a soft highlight. */
+  function rope(d, color) {
+    return line(d, 11) + line(d, 7.4, K.rope) + '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="7.4" stroke-dasharray="4 5"/>' + line(d, 1.6, '#fff', ' opacity=".45" transform="translate(0 -1.6)"');
+  }
+
+  /** Soft shading: the fur lit from the top left, a darker mask, eye patches and blush that fade out. */
+  function gradients(u) {
+    var stop = function (o, c, a) { return '<stop offset="' + o + '" stop-color="' + c + '"' + (a === undefined ? '' : ' stop-opacity="' + a + '"') + '/>'; };
+    return '<radialGradient id="' + u + 'fur" cx=".42" cy=".34" r=".72">' + stop(0, K.furLight) + stop(0.5, K.fur) + stop(1, K.furShade) + '</radialGradient>' +
+      '<linearGradient id="' + u + 'mask" x1="0" y1="0" x2="0" y2="1">' + stop(0, K.darkLight) + stop(0.45, K.dark) + stop(1, K.darkShade) + '</linearGradient>' +
+      '<linearGradient id="' + u + 'ear" x1="0" y1="0" x2=".4" y2="1">' + stop(0, K.darkLight) + stop(1, K.darkShade) + '</linearGradient>' +
+      '<radialGradient id="' + u + 'patch">' + stop(0.55, K.patch, 0.75) + stop(1, K.patch, 0) + '</radialGradient>' +
+      '<radialGradient id="' + u + 'blush">' + stop(0, K.blush, 0.95) + stop(1, K.blush, 0) + '</radialGradient>';
+  }
+  function blush(u) {
+    return flat(oval(52, 126, 12, 7), 'url(#' + u + 'blush)') + flat(oval(148, 126, 12, 7), 'url(#' + u + 'blush)');
+  }
+
   function mascotSvg(o) {
     o = o || {};
     var size = o.size || 96;
@@ -134,34 +175,33 @@
     var u = 'pal' + ++uid + '-';
     var s = [];
     s.push('<svg class="mascot pug' + (o.enter ? ' enter' : '') + '" data-pose="' + pose + '" viewBox="0 -24 200 220" width="' + size + '" height="' + Math.round(size * 1.1) + '" role="img" aria-label="' + (o.label || 'PushPug') + '">');
-    s.push('<defs><clipPath id="' + u + 'head"><path d="' + P.head + '"/></clipPath><clipPath id="' + u + 'muzzle"><path d="' + P.muzzle + '"/></clipPath></defs>');
+    s.push('<defs>' + gradients(u) + '<clipPath id="' + u + 'head"><path d="' + P.head + '"/></clipPath><clipPath id="' + u + 'muzzle"><path d="' + P.muzzle + '"/></clipPath></defs>');
     s.push('<path class="p-shadow" d="' + oval(100, 184, 46, 5) + '" fill="#2a1a20" opacity=".14"/>');
     s.push('<g class="p-root"><g class="p-poke"><g class="p-spin"><g class="p-tilt">');
     // props behind the head
-    s.push('<g class="p-rope" opacity="0"><g class="p-ropeA">' + line(P.ropeA, 8) + line(P.ropeA, 4.2, K.teal) + '</g><g class="p-ropeB">' + line(P.ropeB, 8) + line(P.ropeB, 4.2, K.coral) + '</g></g>');
-    s.push('<path class="p-earL" d="' + P.earL.rest + '" fill="' + K.dark + '" stroke="' + K.ink + '" stroke-width="' + W + '" stroke-linejoin="round"/>');
-    s.push('<path class="p-earR" d="' + P.earR.rest + '" fill="' + K.dark + '" stroke="' + K.ink + '" stroke-width="' + W + '" stroke-linejoin="round"/>');
-    // head, with blush clipped inside it
-    s.push(shape(P.head, K.fur));
-    s.push('<g clip-path="url(#' + u + 'head)">' + flat(P.headShade, K.furShade) + flat(P.headLight, K.furLight) +
-      '<g class="p-blush" opacity=".5">' + flat(oval(54, 124, 8, 4.6), K.blush) + flat(oval(146, 124, 8, 4.6), K.blush) + '</g></g>');
+    s.push('<g class="p-rope" opacity="0"><g class="p-ropeA">' + rope(P.ropeA, K.ropeRed) + '</g><g class="p-ropeB">' + rope(P.ropeB, K.ropeBlue) + '</g></g>');
+    s.push('<path class="p-earL" d="' + P.earL.rest + '" fill="url(#' + u + 'ear)" stroke="' + K.ink + '" stroke-width="' + W + '" stroke-linejoin="round"/>');
+    s.push('<path class="p-earR" d="' + P.earR.rest + '" fill="url(#' + u + 'ear)" stroke="' + K.ink + '" stroke-width="' + W + '" stroke-linejoin="round"/>');
+    // head, with shading and blush clipped inside it
+    s.push(shape(P.head, 'url(#' + u + 'fur)'));
+    s.push('<g clip-path="url(#' + u + 'head)">' + flat(P.chinShade, K.furShade, ' opacity=".55"') +
+      '<g class="p-blush" opacity=".5">' + blush(u) + '</g></g>');
     s.push(line(P.head, W));
-    s.push(flat(P.diamond, K.patch, ' opacity=".7"'));
-    s.push(line(P.wrinkle, 2.6, K.furShade));
-    s.push(flat(P.browL.rest, K.darkShade, ' class="p-browL"'));
-    s.push(flat(P.browR.rest, K.darkShade, ' class="p-browR"'));
-    s.push(eye('L') + eye('R'));
+    s.push(P.folds.map(function (d) { return flat(d, K.furShade); }).join('') + line(P.tufts, 1.8, K.furShade));
+    s.push(flat(P.browL.rest, K.brow, ' class="p-browL"'));
+    s.push(flat(P.browR.rest, K.brow, ' class="p-browR"'));
+    s.push(eye('L', u) + eye('R', u));
     // muzzle
-    s.push('<g class="p-muzzle">' + shape(P.muzzle, K.dark) + '<g clip-path="url(#' + u + 'muzzle)">' + flat(P.muzzleShade, K.darkShade) + '</g>' + line(P.muzzle, W) +
-      line(P.noseRoll, 2.6, K.darkShade) + shape(P.nose, K.eye) + flat(P.noseLight, K.nose) + line(P.philtrum, 2.6) +
-      [[80, 122], [84, 126], [78, 128], [120, 122], [116, 126], [122, 128]].map(function (d) { return flat(oval(d[0], d[1], 1.6, 1.4), K.darkShade); }).join('') + '</g>');
+    s.push('<g class="p-muzzle">' + flat(P.muzzle, 'url(#' + u + 'mask)') + '<g clip-path="url(#' + u + 'muzzle)">' + flat(P.muzzleShade, K.darkShade, ' opacity=".6"') + '</g>' + line(P.muzzle, 1.8, K.darkShade) +
+      flat(P.noseRoll, K.darkLight) + shape(P.nose, K.eye, 2.6) + flat(P.noseLight, K.nose) + line(P.nostrils, 1.6, '#120a0d') + line(P.philtrum, 2.2) +
+      [[80, 124], [84, 128], [77, 130], [120, 124], [116, 128], [123, 130]].map(function (d) { return flat(oval(d[0], d[1], 1.3, 1.1), K.darkShade); }).join('') + '</g>');
     // mouths: one line that morphs, plus open shapes that pop in
     s.push(line(P.mouth.w, 3, K.ink, ' class="p-mouth"'));
     s.push('<g class="p-smile" opacity="0">' + shape(P.smile, K.eye) + flat(P.smileTongue, K.tongue) + '</g>');
     s.push('<g class="p-bark" opacity="0">' + shape(P.bark, K.eye) + flat(P.barkTongue, K.tongue) + '</g>');
     s.push('<g class="p-tongue" opacity="0">' + shape(P.tongueOut, K.tongue, 2.6) + '</g>');
     s.push('<g class="p-mouthO" opacity="0">' + shape(oval(100, 138, 5.5, 7), K.eye, 2.6) + '</g>');
-    s.push('<g class="p-knot" opacity="0">' + shape(oval(100, 152, 9, 7), K.teal, 3) + line('M94 151C98 147 103 149 106 155', 3, K.coral) + '</g>');
+    s.push('<g class="p-knot" opacity="0">' + shape(oval(100, 152, 11, 8.5), K.rope, 3) + line('M93 146C97 150 97 155 94 159', 3.2, K.ropeRed) + line('M105 145C109 149 109 155 106 159', 3.2, K.ropeBlue) + '</g>');
     s.push('</g></g></g></g>'); // tilt, spin, poke, root
     // props in front, not tilted with the head
     s.push('<g class="p-zzz" opacity="0">' + [0, 1, 2].map(function (i) { return '<g class="p-z" transform="translate(' + (150 + i * 10) + ' ' + (30 - i * 16) + ') scale(' + (1 + i * 0.25) + ')">' + line(P.z, 2.8, K.iris) + '</g>'; }).join('') + '</g>');
@@ -183,17 +223,17 @@
     var w = tiny ? 6 : W;
     var s = [];
     s.push('<svg viewBox="16 26 168 144" width="' + size + '" height="' + size + '" role="img" aria-label="' + (opts.label || 'PushPug') + '">');
-    s.push('<defs><clipPath id="' + u + 'h"><path d="' + P.head + '"/></clipPath><clipPath id="' + u + 'm"><path d="' + P.muzzle + '"/></clipPath></defs>');
-    s.push(shape(P.earL.rest, K.dark, w) + shape(P.earR.rest, K.dark, w) + shape(P.head, K.fur, w));
-    s.push('<g clip-path="url(#' + u + 'h)">' + flat(P.headShade, K.furShade) + (tiny ? '' : flat(P.headLight, K.furLight) + flat(oval(54, 124, 8, 4.6), K.blush, ' opacity=".5"') + flat(oval(146, 124, 8, 4.6), K.blush, ' opacity=".5"')) + '</g>');
+    s.push('<defs>' + gradients(u) + '<clipPath id="' + u + 'h"><path d="' + P.head + '"/></clipPath><clipPath id="' + u + 'm"><path d="' + P.muzzle + '"/></clipPath></defs>');
+    s.push(shape(P.earL.rest, 'url(#' + u + 'ear)', w) + shape(P.earR.rest, 'url(#' + u + 'ear)', w) + shape(P.head, 'url(#' + u + 'fur)', w));
+    s.push('<g clip-path="url(#' + u + 'h)">' + flat(P.chinShade, K.furShade, ' opacity=".55"') + (tiny ? '' : '<g opacity=".5">' + blush(u) + '</g>') + '</g>');
     s.push(line(P.head, w));
-    if (!tiny) s.push(flat(P.diamond, K.patch, ' opacity=".7"') + flat(P.browL.rest, K.darkShade) + flat(P.browR.rest, K.darkShade));
+    if (!tiny) s.push(P.folds.map(function (d) { return flat(d, K.furShade); }).join('') + flat(P.browL.rest, K.brow) + flat(P.browR.rest, K.brow));
     ['L', 'R'].forEach(function (side) {
       var c = EYES[side];
       var r = tiny ? 14 : 12.5;
-      s.push(flat(oval(c[0], c[1] + 1, 18, 17), K.patch) + shape(oval(c[0], c[1], r, r), K.eye, w) + flat(oval(c[0] - 4, c[1] - 4.5, tiny ? 5.5 : 4.4, tiny ? 5.5 : 4.2), '#fff'));
+      s.push(flat(oval(c[0], c[1] + 1, 21, 19), 'url(#' + u + 'patch)') + shape(oval(c[0], c[1], r, r), K.eye, w) + flat(oval(c[0] - 4, c[1] - 4.5, tiny ? 5.5 : 4.4, tiny ? 5.5 : 4.2), '#fff'));
     });
-    s.push(shape(P.muzzle, K.dark, w) + '<g clip-path="url(#' + u + 'm)">' + flat(P.muzzleShade, K.darkShade) + '</g>' + line(P.muzzle, w) + shape(P.nose, K.eye, tiny ? 4 : W));
+    s.push(flat(P.muzzle, 'url(#' + u + 'mask)') + '<g clip-path="url(#' + u + 'm)">' + flat(P.muzzleShade, K.darkShade, ' opacity=".6"') + '</g>' + (tiny ? line(P.muzzle, w) : line(P.muzzle, 1.8, K.darkShade)) + shape(P.nose, K.eye, tiny ? 4 : W));
     if (!tiny) s.push(line(P.philtrum, 2.6) + line(P.mouth.w, 3));
     s.push('</svg>');
     return s.join('');

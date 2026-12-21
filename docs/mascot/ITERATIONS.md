@@ -105,3 +105,20 @@ whole-body poses made from rotating the same parts looked stiff.
   alert (flinch → pop up → two barks), sleep (sway + z's), fail (sink + tears), love (heart eyes,
   floating hearts), welcome (pop in with overshoot, then a wink).
 
+## Round 5 — softer, less geometric
+
+Feedback: the head looked stiff and built from geometric shapes. Changes, same rig and pivots so every pose
+still animates:
+
+- Head: pug-shaped instead of a circle (widest at the cheeks, a little flat on top, jowls past the jaw), with
+  two fur tufts on each cheek.
+- Forehead: the diamond and the single line became three folds that taper at both ends (`crease()`).
+- Brows: tapered folds of darker fur just above the eyes instead of dark dots, which read as a second pair of
+  eyes. They tilt with the mood: inner end up when worried, down when angry.
+- Mask: no heavy outline, so it blends into the fur; the lips hang lower at the sides; wider nose with
+  nostrils and a nose roll above it.
+- Shading: gradients (fur lit from the top left, darker mask and ears, eye patches and blush that fade out)
+  instead of flat bands. No filters, so it costs nothing extra to draw.
+- Merge: the teal and coral wires became a twisted cotton tug rope, red on your side and blue on the team's,
+  with a knot in both colours.
+

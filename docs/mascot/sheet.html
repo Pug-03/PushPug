@@ -25,7 +25,7 @@
 </head>
 <body>
 <h1>Pug — the PushPug mascot</h1>
-<p class="sub">Flat graphic style: one ink colour and stroke weight, two flat tones per material. Only the head — expressions carry the story.</p>
+<p class="sub">Soft cartoon style: one warm ink outline, fur and mask shaded with gentle gradients, folds that taper. Only the head — expressions carry the story.</p>
 <h2>Expressions</h2>
 <div class="row" id="faces"></div>
 <h2>Icon head (small sizes)</h2>
@@ -53,7 +53,7 @@
     small.appendChild(d);
   });
   var pal = document.getElementById('pal');
-  ['fur', 'furShade', 'furLight', 'dark', 'darkShade', 'ink', 'patch', 'blush', 'teal', 'coral'].forEach(function (k) {
+  ['fur', 'furShade', 'furLight', 'dark', 'darkShade', 'ink', 'patch', 'blush', 'brow', 'rope', 'ropeRed', 'ropeBlue', 'coral'].forEach(function (k) {
     var d = document.createElement('div');
     d.className = 'sw';
     d.innerHTML = '<i></i>' + k + '<br>' + M.colors[k];
