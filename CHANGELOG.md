@@ -59,7 +59,7 @@ Your work is safer:
 Lighter on your computer:
 
 - Each check starts fewer Git commands when there's nothing new
-- The pug rests when it's scrolled out of sight, draws half as many frames, and no longer uses more and more memory
+- The pug rests when it's scrolled out of sight, draws half as many frames while it only breathes and blinks (a click or a new pose still gets every frame), and no longer uses more and more memory
   while My Team stays open
 - A hidden My Team isn't sent updates, and the background job's files aren't rewritten on every check
 

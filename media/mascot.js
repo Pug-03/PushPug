@@ -356,6 +356,7 @@
     this.pose = pose;
     this.svg.setAttribute('data-pose', pose);
     if (!gsap) return;
+    fullSpeed();
     this.clear();
     var f = FACES[pose];
     var q = this.parts;
@@ -385,6 +386,7 @@
   /** Mouse over: a little ear perk and a glance up, without changing the pose. */
   Pug.prototype.perk = function () {
     if (!gsap || reduceMQ.matches || this.pokeTl) return;
+    fullSpeed();
     var q = this.parts;
     gsap.timeline()
       .to(q.earL, { rotation: -10, duration: 0.08, ease: 'power2.out' }, 0)
@@ -407,6 +409,7 @@
    */
   Pug.prototype.press = function (e) {
     if (!gsap) return;
+    fullSpeed();
     if (e && e.button !== undefined && e.button !== 0) return;
     var self = this;
     var q = this.parts;
@@ -718,8 +721,18 @@
       gsap.globalTimeline.resume();
     }
   }
+  // At rest (breathing, a blink) 30 frames a second look the same and cost half as much. A reaction
+  // (a click, a hover, a new pose) moves fast, so it gets every frame the screen shows for a moment.
+  var REST_FPS = 30;
+  var restTimer = 0;
+  function fullSpeed(ms) {
+    if (!gsap) return;
+    gsap.ticker.fps();
+    clearTimeout(restTimer);
+    restTimer = setTimeout(function () { gsap.ticker.fps(REST_FPS); }, ms || 2500);
+  }
   if (gsap) {
-    gsap.ticker.fps(30); // half the work of 60, and the same to the eye at this size
+    gsap.ticker.fps(REST_FPS);
     document.addEventListener('visibilitychange', runOrRest);
   }
 

@@ -64,6 +64,24 @@ describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
     await paused(false);
   });
 
+  test('the pug moves at full speed while it reacts, and rests at 30 frames a second', async () => {
+    await open(repo({}));
+    await page.evaluate('window.frames = 0; gsap.ticker.add(() => frames++)');
+    const framesIn = async (ms: number) => {
+      await page.evaluate('frames = 0');
+      await page.clock.runFor(ms);
+      return (await page.evaluate('frames')) as number;
+    };
+    await page.clock.runFor(5000);
+    const idle = await framesIn(1000);
+    assert.ok(idle <= 32, `${idle} frames a second at rest`);
+    await page.evaluate(`(() => { const s = document.querySelector('svg.pug'); s.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true })); document.dispatchEvent(new PointerEvent('pointerup')); })()`);
+    const busy = await framesIn(500);
+    assert.ok(busy >= 28, `${busy} frames in half a second after a click`);
+    await page.clock.runFor(5000);
+    assert.ok((await framesIn(1000)) <= 32, 'back to rest');
+  });
+
   test('finished blinks are not kept', async () => {
     await open(repo({ state: 'behind', behind: 1 }));
     await page.clock.runFor(30_000);
