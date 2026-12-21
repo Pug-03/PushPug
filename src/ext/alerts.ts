@@ -34,7 +34,7 @@ export class Alerts {
     private readonly log: vscode.OutputChannel,
   ) {}
 
-  async onCheck(entry: RepoEntry, previous: RepoSnapshot | null): Promise<void> {
+  async onCheck(entry: RepoEntry, previous: RepoSnapshot | null, quiet = false): Promise<void> {
     const snap = entry.snapshot;
     if (!snap) return;
 
@@ -47,6 +47,11 @@ export class Alerts {
       return;
     }
 
+    if (quiet) {
+      // They know by now. Also after a pull, so that undoing it doesn't announce the same commits again.
+      if (snap.upstreamSha) this.store.claimNotification(entry.root, snap.upstreamSha);
+      return;
+    }
     if (snap.state !== 'behind' || !snap.upstreamSha) return;
     if (this.isQuiet()) {
       // Not claimed: the alert comes once the quiet hours / snooze are over.
@@ -75,7 +80,7 @@ export class Alerts {
   async showInVSCode(root: string, title: string, body: string, sameFile?: string): Promise<void> {
     const buttons = [t('btn.pull'), t('btn.details'), t('btn.snooze')];
     const choice = sameFile
-      ? await vscode.window.showWarningMessage(`${title} — ${sameFile}`, { detail: body }, ...buttons)
+      ? await vscode.window.showWarningMessage(`${title} — ${sameFile} ${body}`, ...buttons)
       : await vscode.window.showInformationMessage(`${title} — ${body}`, ...buttons);
     if (choice === t('btn.pull')) await this.onPull(root);
     else if (choice === t('btn.details')) this.onReveal(root);

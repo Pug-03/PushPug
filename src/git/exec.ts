@@ -21,6 +21,15 @@ export const EXIT_TIMEOUT = 124; // killed after timeoutMs (usually a hanging ne
 export const EXIT_OUTPUT_TOO_LARGE = 125; // output exceeded maxBuffer; not a network problem
 export const EXIT_NOT_STARTED = 127; // git couldn't be started
 
+/**
+ * For commands that don't use the network: they end by themselves, and a commit or
+ * checkout hook may run a project's whole test suite. Killing one leaves work half done.
+ */
+export const LOCAL_TIMEOUT_MS = 10 * 60_000;
+
+/** Set by git while it runs an editor or hook; inherited, they would point every command at that one repo. */
+const REPO_VARIABLES = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_NAMESPACE', 'GIT_PREFIX'];
+
 let defaultGitPath = 'git';
 
 export function setDefaultGitPath(p: string | undefined): void {
@@ -42,6 +51,7 @@ export function runGit(cwd: string, args: string[], opts: GitOptions = {}): Prom
     LC_ALL: 'C',
     LANG: 'C',
   };
+  for (const name of REPO_VARIABLES) if (!opts.env?.[name]) delete env[name];
   return new Promise((resolve) => {
     try {
       const child = execFile(

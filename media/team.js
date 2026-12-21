@@ -17,6 +17,9 @@
   var undoUntil = 0; // when the "undo the last merge" offer ends (ms)
   var celebratedAt = (vscode.getState() || {}).celebratedAt || 0;
   var successUntil = 0;
+  var successRoot = ''; // the repo being celebrated
+  var heroKey = null; // what the headline card shows now
+  var timelineKey = null;
   var currentMode = '';
   var currentRoot = '';
 
@@ -85,14 +88,17 @@
   function modeOf(r) {
     if (!r) return 'empty';
     if (r.phase === 'pulling') return 'pulling';
-    if (r.lastResult && r.lastResult.kind === 'ok' && r.lastResult.at > celebratedAt && Date.now() - r.lastResult.at < 8000) {
+    // After an undo, or a pull that conflicts, there's nothing to celebrate any more.
+    var good = r.lastResult && r.lastResult.kind === 'ok' && ['conflict', 'behind', 'detached'].indexOf(r.state) < 0;
+    if (good && r.lastResult.at > celebratedAt && Date.now() - r.lastResult.at < 8000) {
       celebratedAt = r.lastResult.at;
       vscode.setState({ celebratedAt: celebratedAt });
       successUntil = Date.now() + 3600; // long enough for the pug's jump-spin-land
-      setTimeout(update, 2650);
+      successRoot = r.root;
+      setTimeout(update, 3650); // back to the real state, even when no new data arrives
       return 'success';
     }
-    if (Date.now() < successUntil) return 'success';
+    if (good && Date.now() < successUntil && r.root === successRoot) return 'success';
     if (r.state === 'checking') return 'checking';
     if (r.state === 'conflict') return r.conflict && r.conflict.kind === 'merge' && r.conflict.files.length === 0 ? 'mergeReady' : 'conflict';
     if (r.state === 'behind') return 'behind';
@@ -173,7 +179,7 @@
         break;
       case 'conflict':
         title = s('team.conflict.' + (r.conflict ? r.conflict.kind : 'other'));
-        sub = r.conflict && r.conflict.kind === 'autostash' ? s('team.conflict.autostashSub') : s('team.conflict.mergeSub');
+        sub = s('team.conflict.' + conflictSub(r.conflict));
         break;
       case 'mergeReady':
         title = s('team.conflict.ready'); sub = '';
@@ -188,6 +194,11 @@
         actions = btn('primary', 'cloud', s('team.publish'), 'cmd', 'publish');
         break;
       case 'detached':
+        if (r.rebasing) {
+          title = s('team.rebasing.title'); sub = s('team.rebasing.body');
+          actions = btn('primary', 'branch', s('team.openScm'), 'cmd', 'scm');
+          break;
+        }
         title = s('team.detached.title'); sub = s('team.detached.body');
         actions = btn('primary', 'branch', s('team.switchBranch'), 'cmd', 'switchBranch');
         break;
@@ -198,7 +209,7 @@
         (art ? '<div class="hero-extra">' + art + '</div>' : '') +
       '</div>' +
       '<div class="hero-text">' +
-        '<h2 class="hero-title">' + esc(title) + '</h2>' +
+        '<h2 class="hero-title" tabindex="-1">' + esc(title) + '</h2>' +
         (sub ? '<p class="hero-sub">' + esc(sub) + '</p>' : '') +
       '</div>' +
       (actions ? '<div class="hero-actions">' + actions + '</div>' : '')
@@ -206,7 +217,7 @@
   }
 
   function btn(kind, icon, label, act, arg) {
-    return '<button class="btn ' + (kind ? kind.split(' ').map(function (k) { return k.indexOf('btn') === 0 ? k : 'btn-' + k; }).join(' ') : '') + '" data-act="' + act + '"' + (arg ? ' data-arg="' + esc(arg) + '"' : '') + '>' + I(icon) + '<span>' + esc(label) + '</span></button>';
+    return '<button class="btn ' + (kind ? kind.split(' ').map(function (k) { return k.indexOf('btn') === 0 ? k : 'btn-' + k; }).join(' ') : '') + '" data-act="' + act + '"' + (arg ? ' data-arg="' + esc(arg) + '"' : '') + '>' + (icon ? I(icon) : '') + '<span>' + esc(label) + '</span></button>';
   }
 
   function sameFileHtml(r) {
@@ -223,25 +234,60 @@
     );
   }
 
+  // Files in r.conflict.pick can't be fixed as text: the user keeps one whole version.
+  function conflictSub(c) {
+    if (!c) return 'mergeSub';
+    if (c.kind === 'rebase') return 'rebaseSub';
+    if (c.files.length && c.pick.length === c.files.length) return 'pickSub';
+    return c.kind === 'autostash' ? 'autostashSub' : 'mergeSub';
+  }
+
   function conflictHtml(r, mode) {
     if (mode !== 'conflict' || !r.conflict) return '';
-    var auto = r.conflict.kind === 'autostash';
     var files = r.conflict.files;
+    var picks = {};
+    r.conflict.pick.forEach(function (p) { picks[p.file] = p; });
+    var text = files.filter(function (f) { return !Object.prototype.hasOwnProperty.call(picks, f); });
     return (
       '<section class="alert-card danger">' +
         '<div class="files-label">' + esc(s('team.conflict.files')) + ' · ' + files.length + '</div>' +
-        '<ul class="cf-files">' + files.map(function (f) {
-          return '<li><span class="cf-ic">' + I('file') + '</span><span class="cf-name"><span class="fname">' + esc(basename(f)) + '</span><span class="fdir">' + esc(dirname(f)) + '</span></span>' +
-            '<button class="btn btn-sm" data-act="openFile" data-arg="' + esc(f) + '">' + esc(s('team.conflict.open')) + '</button></li>';
-        }).join('') + '</ul>' +
-        (files.length ? '<button class="btn btn-primary btn-block" data-act="mergeEditor" data-arg="' + esc(files[0]) + '">' + I('merge') + '<span>' + esc(s('team.conflict.mergeEditor')) + '</span></button>' : '') +
+        '<ul class="cf-files">' + files.map(function (f) { return conflictFileHtml(f, text.indexOf(f) < 0 ? picks[f] : null); }).join('') + '</ul>' +
+        (files.some(function (f) { return basename(f) === '.DS_Store'; }) ? '<div class="cf-ds"><p>' + esc(s('team.conflict.dsStoreHint')) + '</p>' + btn('sm', '', s('team.conflict.dsStore'), 'untrackDsStore') + '</div>' : '') +
+        (text.length ? btn('primary btn-block', 'merge', s('team.conflict.mergeEditor'), 'mergeEditor', text[0]) : '') +
       '</section>' +
+      (text.length ? conflictHelpHtml(r.conflict.kind) : '')
+    );
+  }
+
+  function conflictFileHtml(f, pick) {
+    // The file name is part of each button's accessible name: every row has the same buttons.
+    function fileBtn(label, act, side) {
+      return '<button class="btn btn-sm" data-act="' + act + '" data-arg="' + esc(f) + '"' + (side ? ' data-side="' + side + '"' : '') + ' aria-label="' + esc(label + ': ' + f) + '">' + esc(label) + '</button>';
+    }
+    return '<li' + (pick ? ' class="cf-pick"' : '') + '><span class="cf-ic">' + I('file') + '</span>' +
+      '<span class="cf-name"><span class="fname">' + esc(basename(f)) + '</span><span class="fdir">' + esc(dirname(f)) + '</span></span>' +
+      (pick
+        ? '<p class="cf-why">' + esc(s('team.conflict.why.' + pick.reason)) + '</p><div class="cf-choices">' + pick.choices.map(function (c) {
+            var label = s('team.conflict.use.' + c.side);
+            return fileBtn(c.deletes ? s('team.conflict.use.deletes', label) : label, 'chooseSide', c.side);
+          }).join('') + '</div>'
+        : fileBtn(s('team.conflict.open'), 'openFile')) +
+      '</li>';
+  }
+
+  /** What "Accept Current / Incoming" in the editor means here; the two swap meaning by conflict kind. */
+  function conflictHelpHtml(kind) {
+    var meaning = kind === 'merge' ? 'merge' : kind === 'other' ? 'other' : 'auto';
+    function row(cls, label, text) {
+      return '<div><dt class="choice ' + cls + '">' + esc(s(label)) + '</dt><dd>' + esc(s(text)) + '</dd></div>';
+    }
+    return (
       '<details class="help card" open>' +
         '<summary>' + I('help') + '<span>' + esc(s('team.help.title')) + '</span></summary>' +
         '<dl>' +
-          '<div><dt><span class="tag cur">' + esc(s('team.help.current')) + '</span></dt><dd>' + esc(s(auto ? 'team.help.autoCurrent' : 'team.help.mergeCurrent')) + '</dd></div>' +
-          '<div><dt><span class="tag inc">' + esc(s('team.help.incoming')) + '</span></dt><dd>' + esc(s(auto ? 'team.help.autoIncoming' : 'team.help.mergeIncoming')) + '</dd></div>' +
-          '<div><dt><span class="tag both">' + esc(s('team.help.bothLabel')) + '</span></dt><dd>' + esc(s('team.help.both')) + '</dd></div>' +
+          row('cur', 'team.help.current', 'team.help.' + meaning + 'Current') +
+          row('inc', 'team.help.incoming', 'team.help.' + meaning + 'Incoming') +
+          row('both', 'team.help.bothLabel', 'team.help.both') +
         '</dl>' +
         '<p class="help-tip">' + esc(s('team.help.tip')) + '</p>' +
       '</details>'
@@ -294,17 +340,17 @@
           '<span class="ck-state">' + esc(s('team.check.state.' + i.state)) + (i.duration !== undefined ? ' · ' + esc(dur(i.duration)) : '') + '</span>' +
           (i.canExplain ? '<button class="ck-why" data-act="why" data-arg="' + esc(key) + '" aria-expanded="' + open + '">' + esc(s('team.check.why')) + '</button>' : '') +
         '</div>' +
-        (open ? detailHtml(details[key], i) : '') +
+        (open ? detailHtml(details[key], i, key) : '') +
       '</li>';
     }).join('') + '</ul></div>';
   }
 
-  function detailHtml(d, item) {
+  function detailHtml(d, item, key) {
     if (d === null) return '<div class="ck-detail"><span class="ck-loading">' + CK_ICONS.pending + esc(s('team.check.loading')) + '</span></div>';
     var parts = '';
     if (d && d.step) parts += '<div class="ck-step">' + esc(s('team.check.step', d.step)) + '</div>';
     if (d && d.kind) parts += '<p class="ck-explain">' + esc(s('team.check.kind.' + d.kind)) + '</p>';
-    parts += d && d.log && d.log.length ? '<pre class="ck-log">' + esc(d.log.join('\n')) + '</pre>' : '<p class="ck-explain muted">' + esc(s('team.check.noLog')) + '</p>';
+    parts += d && d.log && d.log.length ? '<pre class="ck-log" tabindex="0" data-log="' + esc(key) + '">' + esc(d.log.join('\n')) + '</pre>' : '<p class="ck-explain muted">' + esc(s('team.check.noLog')) + '</p>';
     var url = (d && d.url) || item.url;
     if (url) parts += '<button class="btn btn-sm" data-act="openUrl" data-arg="' + esc(url) + '">' + I('cloud') + '<span>' + esc(s('team.check.open')) + '</span></button>';
     return '<div class="ck-detail">' + parts + '</div>';
@@ -347,6 +393,7 @@
     var status = pr ? pr.status : 'none';
     var line;
     var buttons = '';
+    var sendAgain = r.ahead > 0 || !r.upstream ? btn('sm', 'cloud', s('team.pr.sendAgain'), 'pr', 'send') : '';
     if (!pr) {
       line = p.unpushed ? s('team.pr.none', p.unpushed) : s('team.pr.noCommits');
       if (p.unpushed) buttons = btn('primary sm', 'cloud', s('team.pr.send'), 'pr', 'send');
@@ -358,10 +405,10 @@
       buttons = btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr') + btn('sm', 'check', s('team.pr.back', p.base), 'pr', 'finishTask');
     } else if (status === 'conflict') {
       line = s('team.pr.conflict', pr.number, p.base);
-      buttons = btn('primary sm', 'merge', s('team.pr.update', p.base), 'pr', 'updateFromMain') + btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr');
+      buttons = btn('primary sm', 'merge', s('team.pr.update', p.base), 'pr', 'updateFromMain') + sendAgain + btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr');
     } else {
       line = s(status === 'draft' ? 'team.pr.draft' : 'team.pr.open', pr.number);
-      buttons = btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr') + (r.ahead > 0 || !r.upstream ? btn('sm', 'cloud', s('team.pr.sendAgain'), 'pr', 'send') : '');
+      buttons = btn('sm', 'github', s('team.pr.openPr'), 'pr', 'openPr') + sendAgain;
     }
     var tone = status === 'conflict' ? ' warn' : status === 'merged' ? ' ok' : '';
     return '<section class="alert-card pr-card' + tone + '">' +
@@ -404,6 +451,28 @@
   }
 
   // ---------- Render ----------
+  /** Replace a part of the page without losing the keyboard focus inside it, the place in a log, or a card the user closed. */
+  function setHtml(host, html) {
+    function id(x) { return x.tagName + ['data-act', 'data-arg', 'data-side', 'data-log'].map(function (a) { return '|' + x.getAttribute(a); }).join(''); }
+    var el = host.contains(document.activeElement) ? document.activeElement : null;
+    var help = host.querySelector('details');
+    var closed = help && !help.open;
+    var logs = host.querySelectorAll('[data-log]');
+    var places = Array.prototype.map.call(logs, function (x) { return [x.getAttribute('data-log'), x.scrollTop]; });
+    host.innerHTML = html;
+    host.querySelectorAll('[data-log]').forEach(function (x) {
+      places.forEach(function (p) { if (p[0] === x.getAttribute('data-log')) x.scrollTop = p[1]; });
+    });
+    if (closed && host.querySelector('details')) host.querySelector('details').open = false;
+    if (!el) return;
+    var all = Array.prototype.slice.call(host.querySelectorAll('[data-act], [data-log], summary'));
+    // The same button; if it's gone (file settled, pull started) the next of its kind, else the headline.
+    var next = all.filter(function (x) { return id(x) === id(el); })[0] ||
+      all.filter(function (x) { return x.getAttribute('data-act') && x.getAttribute('data-act') === el.getAttribute('data-act') && x.getAttribute('data-side') === el.getAttribute('data-side'); })[0] ||
+      document.querySelector('.hero-title');
+    if (next) next.focus({ preventScroll: true });
+  }
+
   function shell() {
     app.innerHTML =
       '<div class="tm">' +
@@ -433,17 +502,18 @@
     var r = repo();
     var mode = modeOf(r);
     var root = r ? r.root : '';
-    document.getElementById('repos').innerHTML = reposHtml();
+    setHtml(document.getElementById('repos'), reposHtml());
 
     var hero = document.getElementById('hero');
-    var heroKey = mode + '|' + root + '|' + (r ? r.behind + '|' + (r.conflict ? r.conflict.files.length : '') + '|' + (r.error ? r.error.code : '') + '|' + (r.ci ? r.ci.state : '') : '');
-    if (heroKey !== hero.getAttribute('data-key')) {
+    var html = heroHtml(mode, r);
+    var key = [mode, root, poseFor(mode, r), html].join('|');
+    if (key !== heroKey) {
       var changed = currentMode && (mode !== currentMode || root !== currentRoot);
       var firstTime = !currentMode;
-      hero.setAttribute('data-key', heroKey);
+      heroKey = key;
       hero.setAttribute('data-mode', mode);
       if (mascotEl && mascotEl.parentNode) mascotEl.parentNode.removeChild(mascotEl);
-      hero.innerHTML = heroHtml(mode, r);
+      setHtml(hero, html);
       ensureMascot(poseFor(mode, r), firstTime);
       if (changed) {
         hero.classList.remove('swap');
@@ -461,10 +531,10 @@
     var alertsKey = alertsHtml.replace(/<span id="undoLeft">[^<]*<\/span>/, '');
     if (alerts.getAttribute('data-key') !== alertsKey) {
       alerts.setAttribute('data-key', alertsKey);
-      alerts.innerHTML = alertsHtml;
+      setHtml(alerts, alertsHtml);
     }
     renderTimeline(r, mode);
-    document.getElementById('foot').innerHTML = footerHtml(r);
+    setHtml(document.getElementById('foot'), footerHtml(r));
     applyHues(app);
     currentMode = mode;
     currentRoot = root;
@@ -475,7 +545,12 @@
     var key = r ? r.root : '';
     if (host.getAttribute('data-root') !== key) seenShas = null; // switching repo: no slide-in storm
     host.setAttribute('data-root', key);
-    host.innerHTML = timelineHtml(r, mode);
+    var html = timelineHtml(r, mode);
+    // The relative times tick on their own (see the interval below).
+    var htmlKey = key + html.replace(/<time>[^<]*<\/time>/g, '');
+    if (htmlKey === timelineKey) return;
+    timelineKey = htmlKey;
+    setHtml(host, html);
     var items = host.querySelectorAll('.tl-item');
     var nextSeen = {};
     var delay = 0;
@@ -505,6 +580,8 @@
         break;
       case 'openFile': post({ type: 'openFile', root: r.root, file: arg }); break;
       case 'mergeEditor': post({ type: 'mergeEditor', root: r.root, file: arg }); break;
+      case 'chooseSide': post({ type: 'chooseSide', root: r.root, file: arg, side: el.getAttribute('data-side') }); break;
+      case 'untrackDsStore': post({ type: 'untrackDsStore', root: r.root }); break;
       case 'finishMerge': post({ type: 'finishMerge', root: r.root }); break;
       case 'select':
         view.selected = view.repos.findIndex(function (x) { return x.root === arg; });

@@ -13,6 +13,7 @@ import {
   startTask,
   moveCommitsToBranch,
   pushBranch,
+  trackRemoteBranch,
   switchToBase,
   deleteTaskBranch,
   isProtectedRejection,
@@ -22,7 +23,7 @@ import { safePush } from '../src/git/safety';
 import { explainGitError } from '../src/core/gitErrors';
 
 const rev = async (repo: string, ref: string) => (await git(repo, ['rev-parse', ref])).trim();
-const BASE: TaskBase = { remote: 'origin', base: 'main', baseRef: 'origin/main' };
+const BASE: TaskBase = { remote: 'origin', base: 'main', baseRef: 'refs/remotes/origin/main' };
 
 describe('branch names', () => {
   test('a description becomes a branch name; Thai is kept', () => {
@@ -31,6 +32,45 @@ describe('branch names', () => {
     assert.equal(suggestBranchName('  --  ', new Date(2026, 9, 23, 9, 5)), 'task/20261023-0905');
     assert.equal(suggestBranchName('', new Date(2026, 9, 23, 9, 5)), 'task/20261023-0905');
     assert.ok(suggestBranchName('a'.repeat(100)).length <= 45);
+  });
+});
+
+describe('a teammate already uses the branch name on the remote', () => {
+  let t: Team;
+  beforeEach(async () => {
+    t = await makeTeam();
+    await git(t.alice, ['checkout', '-q', '-b', 'task/fix-login']);
+    write(t.alice, 'login.txt', 'alice\n');
+    await commitAll(t.alice, 'Alice: login');
+    await git(t.alice, ['push', '-q', '-u', 'origin', 'task/fix-login']);
+  });
+  afterEach(() => t.cleanup());
+
+  test('another name is suggested', async () => {
+    await git(t.bob, ['fetch', '-q']);
+    assert.equal(await checkBranchName(t.bob, 'task/fix-login'), 'exists');
+    assert.equal(await availableBranchName(t.bob, 'Fix login'), 'task/fix-login-2');
+  });
+
+  test('a remote branch called like the folder blocks the name', async () => {
+    await git(t.alice, ['push', '-q', 'origin', 'HEAD:refs/heads/docs']);
+    await git(t.bob, ['fetch', '-q']);
+    assert.equal(await checkBranchName(t.bob, 'docs/intro'), 'blocked');
+  });
+
+  test('startTask notices a name taken since the last fetch, and changes nothing', async () => {
+    assert.equal((await startTask(t.bob, 'task/fix-login', BASE)).kind, 'exists');
+    assert.equal(await currentBranch(t.bob), 'main');
+  });
+
+  test('a rejected first push can still be merged and pushed', async () => {
+    await git(t.bob, ['checkout', '-q', '-b', 'task/fix-login']);
+    write(t.bob, 'bob.txt', 'bob\n');
+    await commitAll(t.bob, 'Bob: work');
+    assert.equal((await pushBranch(t.bob, 'origin', 'task/fix-login')).kind, 'rejected');
+    assert.equal(await trackRemoteBranch(t.bob, 'origin', 'task/fix-login'), true);
+    assert.equal((await pull(t.bob)).kind, 'ok');
+    assert.equal((await safePush(t.bob)).kind, 'ok');
   });
 });
 

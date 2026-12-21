@@ -22,11 +22,8 @@ import { Avatars } from './avatars';
 import { Updates } from './updates';
 import { MODES, type Mode } from '../core/frequency';
 
-/** The setup wizard announces background changes itself. */
-let suppressBackgroundAnnounce = false;
-export function setSuppressBackgroundAnnounce(v: boolean): void {
-  suppressBackgroundAnnounce = v;
-}
+/** Even with nothing new, the background job and its files are put back if they went missing. */
+const BACKGROUND_SYNC_GAP_MS = 10 * 60_000;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const log = vscode.window.createOutputChannel('PushPug');
@@ -53,7 +50,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   alerts.onFinishMerge = (root) => actions.finishMerge(root);
   alerts.onReveal = (root) => actions.revealTeam(root);
   alerts.checksLine = (entry) => ci.quickLine(entry);
-  repos.onDidCheck((entry, prev) => alerts.onCheck(entry, prev));
+  repos.onDidCheck((entry, prev, quiet) => alerts.onCheck(entry, prev, quiet));
   repos.onPushError = (root, stderr) => actions.handlePushError(root, stderr);
   repos.onAutostashDropped = () => void vscode.window.showInformationMessage(t('autostash.dropped'));
   const team = new TeamViewProvider(context, repos, actions);
@@ -77,25 +74,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   team.undoLeft = (root) => actions.undoLeft(root);
   alerts.onQuietChange = () => SettingsPage.refresh();
 
+  let hadConflict: boolean | undefined;
   repos.onDidChange(() => {
     const hasConflict = repos.list().some((e) => e.snapshot?.state === 'conflict');
+    if (hasConflict === hadConflict) return;
+    hadConflict = hasConflict;
     void vscode.commands.executeCommand('setContext', 'pushpug.hasConflict', hasConflict);
   });
 
   const cmd = (id: string, fn: (...args: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
-  cmd('pushpug.pull', (root?: string) => actions.pull(typeof root === 'string' ? root : undefined));
+  // VS Code's own menus pass other things than a folder.
+  const rootArg = (root?: unknown) => (typeof root === 'string' ? root : undefined);
+  cmd('pushpug.pull', (root?: string) => actions.pull(rootArg(root)));
   cmd('pushpug.checkNow', () => repos.refreshAll({ fetch: true }));
   cmd('pushpug.showConflicts', () => actions.showConflicts());
   cmd('pushpug.finishMerge', () => actions.finishMerge());
   cmd('pushpug.showTeam', () => actions.revealTeam());
-  cmd('pushpug.push', (root?: string) => actions.push(typeof root === 'string' ? root : undefined));
-  const rootArg = (root?: unknown) => (typeof root === 'string' ? root : undefined);
+  cmd('pushpug.push', (root?: string) => actions.push(rootArg(root)));
   cmd('pushpug.startTask', (root?: string) => prs.startTask(rootArg(root)));
   cmd('pushpug.sendForReview', (root?: string) => prs.sendForReview(rootArg(root)));
   cmd('pushpug.updateFromMain', (root?: string) => prs.updateFromMain(rootArg(root)));
   cmd('pushpug.finishTask', (root?: string) => prs.finishTask(rootArg(root)));
   cmd('pushpug.openPullRequest', (root?: string) => prs.openPullRequest(rootArg(root)));
-  cmd('pushpug.undoMerge', (root?: string) => actions.undo(typeof root === 'string' ? root : undefined));
+  cmd('pushpug.undoMerge', (root?: string) => actions.undo(rootArg(root)));
   cmd('pushpug.showChecks', (root?: string, sha?: string) => team.reveal(root, sha));
   cmd('pushpug.snooze', () => alerts.snooze());
   cmd('pushpug.unsnooze', () => alerts.unsnooze());
@@ -131,10 +132,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   };
   const hb = setInterval(beat, HEARTBEAT_INTERVAL_MS);
-  repos.onDidChange(beat);
   context.subscriptions.push({ dispose: () => (clearInterval(hb), store.removeHeartbeat(vscode.env.sessionId)) });
 
   const background = new Background(context, store, repos, log, modes);
+  /** The setup wizard announces background changes itself. */
+  let suppressBackgroundAnnounce = false;
   const syncBackground = async (announce: boolean) => {
     try {
       const r = await background.sync();
@@ -148,7 +150,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   };
   let bgTimer: NodeJS.Timeout | undefined;
+  let watched: string | undefined;
+  let syncedAt = 0;
   repos.onDidChange(() => {
+    // Every check ends up here, but the worker only cares which repos are open.
+    const roots = repos.list().map((e) => e.root).join('\n');
+    if (roots === watched && Date.now() - syncedAt < BACKGROUND_SYNC_GAP_MS) return;
+    watched = roots;
+    syncedAt = Date.now();
+    beat();
     clearTimeout(bgTimer);
     bgTimer = setTimeout(() => void syncBackground(false), 3000);
   });

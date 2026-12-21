@@ -229,12 +229,14 @@
 }
 .mode-name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--pp-s2);
   font-weight: 800;
   font-size: 1.02em;
 }
 .mode-badge {
+  white-space: nowrap;
   padding: 1px 7px;
   border-radius: var(--pp-r-pill);
   background: var(--pp-surface-2);

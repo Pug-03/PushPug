@@ -6,7 +6,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir, userInfo } from 'node:os';
+import { userInfo } from 'node:os';
 
 export const MAC_LABEL = 'com.pushpug.watcher';
 const LEGACY_MAC_LABEL = 'com.pushpal.watcher';
@@ -221,8 +221,4 @@ export function isAgentInstalled(p: Pick<AgentPaths, 'platform' | 'home' | 'stor
   if (p.platform === 'darwin') return existsSync(plistPath(p.home));
   if (p.platform === 'win32') return existsSync(join(p.storageDir, 'agent-installed'));
   return false;
-}
-
-export function defaultHome(): string {
-  return homedir();
 }

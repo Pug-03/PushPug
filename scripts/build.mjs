@@ -22,7 +22,7 @@ generateL10nBundle();
 
 if (args.has('--tests')) {
   const entries = readdirSync('test').filter((f) => f.endsWith('.test.ts')).map((f) => `test/${f}`);
-  await esbuild.build({ ...common, entryPoints: entries, outdir: 'out-test', external: ['vscode'], logLevel: 'warning' });
+  await esbuild.build({ ...common, entryPoints: entries, outdir: 'out-test', alias: { vscode: './test/vscodeStub.cjs' }, external: ['playwright-core'], logLevel: 'warning' });
   // Tests spawn the real worker bundle.
   if (existsSync('src/background/worker.ts'))
   await esbuild.build({ ...common, entryPoints: ['src/background/worker.ts'], outfile: 'out-test/worker.cjs', logLevel: 'warning' });

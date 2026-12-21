@@ -1,28 +1,14 @@
 import * as vscode from 'vscode';
-import { join } from 'node:path';
-import { pull, mergeRef, finishMerge, type PullResult, type ErrorCode } from '../git/repo';
+import { currentBranch, pull, mergeRef, finishMerge, type PullResult } from '../git/repo';
+import { getConflictState } from '../git/conflicts';
 import { listFiles } from '../core/messages';
 import type { RepoEntry, RepoManager } from './repoManager';
 import type { Alerts } from './alerts';
-import { t, currentLang } from './l10n';
-import { explainGitError } from '../core/gitErrors';
-import { captureBeforePull, finishUndoRecord, undoMerge, safePush, isRejected, UNDO_WINDOW_MS, type PushResult } from '../git/safety';
-import { isProtectedRejection } from '../git/branches';
-
-/** Plain-language text for a git failure: the matching explanation + how to fix it. */
-export function errorText(code: ErrorCode, message: string): string {
-  const key = explainGitError(message);
-  if (key !== 'unknown') return `${t(`gerr.${key}.title` as 'gerr.rejected.title')} ${t(`gerr.${key}.fix` as 'gerr.rejected.fix')}`;
-  if (code === 'other') return t('err.other', message.split('\n').filter(Boolean).slice(-1)[0] ?? '');
-  return t(`err.${code}`);
-}
-
-/** Show a git error explained, with "Show full message" for the original text. */
-export async function showGitError(message: string, code: ErrorCode = 'other'): Promise<void> {
-  const full = t('btn.fullMessage');
-  const choice = await vscode.window.showErrorMessage(errorText(code, message), full);
-  if (choice === full) await vscode.window.showInformationMessage(t('gerr.fullTitle'), { modal: true, detail: message.trim() || '—' });
-}
+import { ConflictFiles } from './conflictFiles';
+import { showGitError } from './gitErrors';
+import { t } from './l10n';
+import { captureBeforePull, finishUndoRecord, undoMerge, safePush, UNDO_WINDOW_MS, type PushResult, type UndoRecord } from '../git/safety';
+import { isProtectedRejection, isRejected } from '../git/branches';
 
 /** User-facing commands: pull, open conflicts, finish merge. */
 export class Actions {
@@ -31,11 +17,19 @@ export class Actions {
   /** The branch only accepts pull requests: send the work for review instead. */
   onSendForReview: (root: string) => Promise<unknown> = async () => undefined;
 
+  /** Repos being pushed right now: a second click does nothing. */
+  private readonly pushing = new Set<RepoEntry>();
+
+  /** Opening and settling files with conflicts. */
+  readonly conflicts: ConflictFiles;
+
   constructor(
     private readonly repos: RepoManager,
     private readonly alerts: Alerts,
     private readonly log: vscode.OutputChannel,
-  ) {}
+  ) {
+    this.conflicts = new ConflictFiles(repos, log, (root) => this.revealTeam(root));
+  }
 
   async pickRepo(filter: (e: RepoEntry) => boolean): Promise<RepoEntry | undefined> {
     const candidates = this.repos.list().filter(filter);
@@ -48,31 +42,19 @@ export class Actions {
   }
 
   async pull(root?: string): Promise<PullResult | undefined> {
-    const entry = root
-      ? this.repos.get(root)
-      : await this.pickRepo((e) => e.snapshot?.state === 'behind' || e.snapshot?.state === 'conflict').then(
-          (e) => e ?? this.repos.list()[0],
-        );
+    const waiting = (e: RepoEntry) => e.snapshot?.state === 'behind' || e.snapshot?.state === 'conflict';
+    const entry = root ? this.repos.get(root) : this.repos.list().some(waiting) ? await this.pickRepo(waiting) : this.repos.list()[0];
     if (!entry || entry.phase === 'pulling') return undefined;
     const target = entry.root;
-    let undo: Awaited<ReturnType<typeof finishUndoRecord>> = null;
-    const result = await this.repos.withLock(target, async () => {
-      this.repos.setPhase(target, 'pulling');
-      try {
-        const before = await captureBeforePull(target).catch(() => null);
-        const r = await pull(target);
-        if (r.kind === 'ok' && before) undo = await finishUndoRecord(target, before).catch(() => null);
-        return r;
-      } finally {
-        this.repos.setPhase(target, 'idle');
-      }
+    let undo: UndoRecord | null = null;
+    const result = await this.runMerge(entry, 'pull', async () => {
+      const before = await captureBeforePull(target).catch(() => null);
+      const r = await pull(target);
+      if (r.kind === 'ok' && before) undo = await finishUndoRecord(target, { ...before, alreadyHere: r.alreadyHere }).catch(() => null);
+      // Only a pull that merged something replaces the undo; an up-to-date or failed one keeps the earlier undo.
+      if (r.kind === 'ok') entry.undo = undo ?? undefined;
+      return r;
     });
-    // Only a pull that merged something replaces the undo; an up-to-date or failed one keeps the earlier undo.
-    if (result.kind === 'ok') entry.undo = undo ?? undefined;
-    this.log.appendLine(`[pull] ${entry.name}: ${result.kind}`);
-    if (result.kind === 'autostashConflict') await this.repos.rememberAutostash(target, result.stashSha);
-    this.repos.setLastResult(target, result);
-    await this.repos.refresh(target, { fetch: false });
     if (result.kind === 'ok' || result.kind === 'upToDate') this.alerts.clear(target);
     await this.report(entry, result);
     return result;
@@ -82,30 +64,52 @@ export class Actions {
   async mergeFrom(root: string, ref: string): Promise<PullResult | undefined> {
     const entry = this.repos.get(root);
     if (!entry || entry.phase === 'pulling') return undefined;
-    const result = await this.repos.withLock(root, async () => {
-      this.repos.setPhase(root, 'pulling');
-      try {
-        return await mergeRef(root, ref);
-      } finally {
-        this.repos.setPhase(root, 'idle');
-      }
-    });
-    this.log.appendLine(`[merge] ${entry.name} ← ${ref}: ${result.kind}`);
-    if (result.kind === 'autostashConflict') await this.repos.rememberAutostash(root, result.stashSha);
-    this.repos.setLastResult(root, result);
-    await this.repos.refresh(root, { fetch: false });
+    const result = await this.runMerge(entry, `merge ${ref}`, () => mergeRef(root, ref));
     // Success is announced by the caller, which knows what comes next.
-    if (result.kind !== 'ok') await this.report(entry, result);
+    if (result.kind !== 'ok' || result.stashKept) await this.report(entry, result);
     return result;
   }
 
+  /** Run a merge with the repo locked and shown as "pulling", then bring the view up to date. */
+  private async runMerge(entry: RepoEntry, what: string, merge: () => Promise<PullResult>): Promise<PullResult> {
+    // Before waiting for the lock (a check may be fetching), so the click shows at once and can't be queued twice.
+    this.repos.setPhase(entry.root, 'pulling');
+    try {
+      const result = await this.repos.withLock(entry.root, async () => {
+        const undo = entry.undo;
+        const r = await merge();
+        // The undo of an earlier pull doesn't reach past this merge.
+        if ((r.kind === 'ok' || r.kind === 'autostashConflict') && entry.undo === undo) entry.undo = undefined;
+        return r;
+      });
+      await this.settle(entry, what, result);
+      return result;
+    } finally {
+      // After the refresh, so the old "new commits" doesn't come back for a moment.
+      this.repos.setPhase(entry.root, 'idle');
+    }
+  }
+
+  /** Remember what a merge left behind and refresh the repo. */
+  private async settle(entry: RepoEntry, what: string, result: PullResult): Promise<void> {
+    this.log.appendLine(`[${what}] ${entry.name}: ${result.kind}`);
+    if (result.kind === 'autostashConflict') await this.repos.rememberAutostash(entry.root, result.stashSha);
+    // Keeps the last success on screen when there was nothing left to finish.
+    if (what !== 'finishMerge' || result.kind !== 'upToDate') this.repos.setLastResult(entry.root, result);
+    // After a pull they know what's new. Finishing a merge, or merging main, says nothing about this branch.
+    await this.repos.refresh(entry.root, { fetch: false, quiet: what === 'pull' && result.kind !== 'error' });
+  }
+
   private async report(entry: RepoEntry, result: PullResult): Promise<void> {
-    const conflictButtons = [t('btn.openMergeEditor'), t('btn.howToFix')];
     switch (result.kind) {
       case 'ok': {
         // Not awaited: callers (e.g. "merge, then push") must not wait for the message to be dismissed.
         const undo = t('btn.undoMerge');
-        void vscode.window.showInformationMessage(result.autostashed ? t('pull.okLocal', result.pulled) : t('pull.ok', result.pulled), ...(entry.undo ? [undo] : [])).then((choice) => {
+        const buttons = entry.undo ? [undo] : [];
+        const shown = result.stashKept
+          ? vscode.window.showWarningMessage(t('pull.stashKept', result.pulled), ...buttons)
+          : vscode.window.showInformationMessage(result.autostashed ? t('pull.okLocal', result.pulled) : t('pull.ok', result.pulled), ...buttons);
+        void shown.then((choice) => {
           if (choice === undo) void this.undo(entry.root);
         });
         return;
@@ -114,14 +118,12 @@ export class Actions {
         void vscode.window.showInformationMessage(t('pull.upToDate'));
         return;
       case 'mergeConflict': {
-        await this.openConflictFiles(entry.root, result.files);
         const text = t('pull.mergeConflict', result.files.length) + (result.mergeAutostash ? ' ' + t('pull.mergeConflictStash') : '');
-        void this.conflictPrompt(entry, result.files, text, conflictButtons);
+        await this.showConflict(entry, result.files, text);
         return;
       }
       case 'autostashConflict':
-        await this.openConflictFiles(entry.root, result.files);
-        void this.conflictPrompt(entry, result.files, t('pull.autostashConflict', result.files.length), conflictButtons);
+        await this.showConflict(entry, result.files, t('pull.autostashConflict', result.files.length));
         return;
       case 'blocked': {
         const c = result.conflict;
@@ -130,8 +132,7 @@ export class Actions {
           if (choice) await this.finishMerge(entry.root);
           return;
         }
-        await this.openConflictFiles(entry.root, c.files);
-        void this.conflictPrompt(entry, c.files, t('pull.blocked', c.files.length), conflictButtons);
+        await this.showConflict(entry, c.files, t('pull.blocked', c.files.length));
         return;
       }
       case 'noUpstream':
@@ -143,41 +144,28 @@ export class Actions {
       case 'untrackedInTheWay':
         void vscode.window.showWarningMessage(t('pull.untracked', listFiles(result.files, 5)));
         return;
+      case 'untrackedByYou':
+        void vscode.window.showWarningMessage(t('pull.untrackedByYou', listFiles(result.files, 5)));
+        return;
+      case 'nameClash':
+        void vscode.window.showWarningMessage(t('pull.nameClash', listFiles(result.files, 5)));
+        return;
       case 'error':
         await showGitError(result.message, result.code);
         return;
     }
   }
 
-  private async conflictPrompt(entry: RepoEntry, files: string[], text: string, buttons: string[]): Promise<void> {
-    const choice = await vscode.window.showWarningMessage(`${text} (${listFiles(files)})`, ...buttons);
-    if (choice === t('btn.openMergeEditor') && files[0]) await this.openMergeEditor(entry.root, files[0]);
-    else if (choice === t('btn.howToFix')) this.revealTeam(entry.root);
-  }
-
-  /** Open each conflicted file (max 5) and the Merge Editor for the first. */
-  async openConflictFiles(root: string, files: string[]): Promise<void> {
-    for (const f of files.slice(0, 5)) {
-      try {
-        await vscode.window.showTextDocument(vscode.Uri.file(join(root, f)), { preview: false, preserveFocus: true });
-      } catch (e) {
-        this.log.appendLine(`[open] ${f}: ${e}`);
-      }
-    }
-    if (files[0]) await this.openMergeEditor(root, files[0]);
-  }
-
-  async openMergeEditor(root: string, file: string): Promise<void> {
-    const uri = vscode.Uri.file(join(root, file));
-    try {
-      await vscode.commands.executeCommand('git.openMergeEditor', uri);
-    } catch {
-      await vscode.window.showTextDocument(uri, { preview: false });
-    }
-  }
-
-  async openFile(root: string, file: string): Promise<void> {
-    await vscode.window.showTextDocument(vscode.Uri.file(join(root, file)), { preview: false });
+  /** Open the files, then offer help. The offer isn't awaited: callers must not wait for it to be dismissed. */
+  private async showConflict(entry: RepoEntry, files: string[], text: string): Promise<void> {
+    await this.conflicts.openAll(entry.root, files);
+    const first = this.conflicts.firstText(entry.root, files);
+    const editor = t('btn.openMergeEditor');
+    const help = t('btn.howToFix');
+    void vscode.window.showWarningMessage(`${text} (${listFiles(files)})`, ...(first ? [editor, help] : [help])).then((choice) => {
+      if (choice === editor && first) void this.conflicts.openMergeEditor(entry.root, first);
+      else if (choice === help) this.revealTeam(entry.root);
+    });
   }
 
   async showConflicts(root?: string): Promise<void> {
@@ -185,21 +173,23 @@ export class Actions {
     if (!entry) return this.revealTeam();
     this.revealTeam(entry.root);
     const c = entry.snapshot?.conflict;
-    if (c && c.files.length) await this.openConflictFiles(entry.root, c.files);
+    if (c && c.files.length) await this.conflicts.openAll(entry.root, c.files);
   }
 
   async finishMerge(root?: string): Promise<void> {
     const entry = root
       ? this.repos.get(root)
       : await this.pickRepo((e) => e.snapshot?.conflict?.kind === 'merge');
-    if (!entry) return;
-    const result = await this.repos.withLock(entry.root, () => finishMerge(entry.root));
-    this.log.appendLine(`[finishMerge] ${entry.name}: ${result.kind}`);
-    if (result.kind === 'autostashConflict') await this.repos.rememberAutostash(entry.root, result.stashSha);
-    this.repos.setLastResult(entry.root, result);
-    await this.repos.refresh(entry.root, { fetch: false });
+    if (!entry || entry.phase === 'pulling') return;
+    let open = true;
+    const result = await this.runMerge(entry, 'finishMerge', async () => {
+      open = (await getConflictState(entry.root))?.kind === 'merge';
+      return finishMerge(entry.root);
+    });
+    if (!open) return; // finished already, e.g. in the terminal, or an old pop-up's button: nothing to say
     if (result.kind === 'ok') {
       this.alerts.clear(entry.root);
+      if (result.stashKept) return this.report(entry, result);
       void vscode.window.showInformationMessage(t('merge.finished'));
     } else {
       await this.report(entry, result);
@@ -208,7 +198,7 @@ export class Actions {
 
   /** "Undo the last merge": back to exactly how it was, uncommitted work included. */
   async undo(root?: string): Promise<void> {
-    const entry = root ? this.repos.get(root) : this.repos.list().find((e) => e.undo && Date.now() - e.undo.at < UNDO_WINDOW_MS);
+    const entry = root ? this.repos.get(root) : this.repos.list().filter((e) => e.undo && Date.now() - e.undo.at < UNDO_WINDOW_MS).sort((a, b) => b.undo!.at - a.undo!.at)[0];
     const rec = entry?.undo;
     if (!entry || !rec) {
       void vscode.window.showInformationMessage(t('undo.none'));
@@ -228,6 +218,9 @@ export class Actions {
       case 'committed':
         void vscode.window.showWarningMessage(t('undo.committed'));
         return;
+      case 'otherBranch':
+        void vscode.window.showWarningMessage(t('undo.otherBranch', r.branch));
+        return;
       case 'changed':
         void vscode.window.showWarningMessage(t('undo.changed'));
         return;
@@ -237,18 +230,27 @@ export class Actions {
     }
   }
 
-  /** Push, but check the remote first; offer "merge, then push" when teammates pushed. */
-  async push(root?: string): Promise<PushResult | undefined> {
+  /**
+   * Push, but check the remote first; offer "merge, then push" when teammates pushed.
+   * `ontoMain`: the branch the user agreed to push to main. Another one is asked about again.
+   */
+  async push(root?: string, ontoMain?: string): Promise<PushResult | undefined> {
     const entry = root ? this.repos.get(root) : await this.pickRepo(() => true);
-    if (!entry) return undefined;
-    const r = await this.repos.withLock(entry.root, () => safePush(entry.root));
-    this.log.appendLine(`[push] ${entry.name}: ${r.kind}`);
-    await this.repos.refresh(entry.root, { fetch: false });
-    await this.reportPush(entry, r);
+    if (!entry || this.pushing.has(entry)) return undefined;
+    this.pushing.add(entry);
+    let r: PushResult;
+    try {
+      r = await this.repos.withLock(entry.root, () => safePush(entry.root, { ontoMain }));
+      this.log.appendLine(`[push] ${entry.name}: ${r.kind}`);
+      await this.repos.refresh(entry.root, { fetch: false, quiet: r.kind === 'behind' || r.kind === 'rejected' });
+    } finally {
+      this.pushing.delete(entry);
+    }
+    await this.reportPush(entry, r, ontoMain);
     return r;
   }
 
-  async reportPush(entry: RepoEntry, r: PushResult): Promise<void> {
+  private async reportPush(entry: RepoEntry, r: PushResult, ontoMain?: string): Promise<void> {
     switch (r.kind) {
       case 'ok':
         void vscode.window.showInformationMessage(t('push.ok', r.pushed));
@@ -257,14 +259,22 @@ export class Actions {
         void vscode.window.showInformationMessage(t('push.nothing'));
         return;
       case 'behind':
-        await this.offerMergeThenPush(entry, t('push.behind', r.behind, [...new Set(r.incoming.map((c) => c.author))].join(', ')));
+        await this.offerMergeThenPush(entry, t('push.behind', r.behind, [...new Set(r.incoming.map((c) => c.author))].join(', ')), undefined, ontoMain);
         return;
       case 'rejected':
-        await this.offerMergeThenPush(entry, t('push.rejected'), r.message);
+        await this.offerMergeThenPush(entry, t('push.rejected'), r.message, ontoMain);
         return;
       case 'protected':
         await this.offerSendForReview(entry, r.message);
         return;
+      case 'otherBranch': {
+        const send = t('pr.btn.sendInstead');
+        const onto = t('push.btn.onto', r.upstream);
+        const choice = await vscode.window.showWarningMessage(t('push.otherBranch', r.branch, r.upstream), send, onto);
+        if (choice === send) await this.onSendForReview(entry.root);
+        else if (choice === onto) await this.push(entry.root, r.branch);
+        return;
+      }
       case 'noUpstream':
         void vscode.window.showInformationMessage(t('pull.noUpstream'));
         return;
@@ -277,20 +287,25 @@ export class Actions {
     }
   }
 
-  /** Teammates' commits are on the remote: merge them in, then push. */
-  async offerMergeThenPush(entry: RepoEntry, text: string, full?: string): Promise<boolean> {
+  /** Teammates' commits are on the remote: merge them in, then push. True when everything is pushed. */
+  async offerMergeThenPush(entry: RepoEntry, text: string, full?: string, ontoMain?: string): Promise<boolean> {
     const go = t('btn.mergeThenPush');
     const buttons = full ? [go, t('btn.fullMessage')] : [go];
+    const branch = await currentBranch(entry.root);
     const choice = await vscode.window.showWarningMessage(text, ...buttons);
     if (choice === t('btn.fullMessage') && full) {
       await vscode.window.showInformationMessage(t('gerr.fullTitle'), { modal: true, detail: full });
-      return this.offerMergeThenPush(entry, text);
+      return this.offerMergeThenPush(entry, text, undefined, ontoMain);
     }
     if (choice !== go) return false;
+    if ((await currentBranch(entry.root)) !== branch) {
+      void vscode.window.showInformationMessage(t('push.switched'));
+      return false;
+    }
     const pulled = await this.pull(entry.root);
     if (pulled?.kind !== 'ok' && pulled?.kind !== 'upToDate') return false;
-    await this.push(entry.root);
-    return true;
+    const pushed = await this.push(entry.root, ontoMain);
+    return pushed?.kind === 'ok' || pushed?.kind === 'nothing';
   }
 
   /** The branch only accepts pull requests: offer to send the commits for review instead. */
@@ -320,6 +335,4 @@ export class Actions {
     return rec ? Math.max(0, Math.round((rec.at + UNDO_WINDOW_MS - Date.now()) / 1000)) : 0;
   }
 }
-
-export { currentLang };
 

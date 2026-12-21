@@ -5,13 +5,12 @@ import { git, runGit, EXIT_OUTPUT_TOO_LARGE, EXIT_TIMEOUT } from '../src/git/exe
 import {
   checkRepo,
   pull,
-  getConflictState,
   dropAutostashIfResolved,
   finishMerge,
-  topStash,
   overlappingFiles,
   classifyError,
 } from '../src/git/repo';
+import { getConflictState, topStash } from '../src/git/conflicts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -10,7 +10,7 @@ export interface ScheduleInfo {
   effective: Effective | undefined;
 }
 
-type Aggregate = 'pulling' | 'conflict' | 'behind' | 'error' | 'upToDate' | 'noUpstream' | 'checking' | 'none';
+type Aggregate = 'pulling' | 'conflict' | 'behind' | 'error' | 'upToDate' | 'noUpstream' | 'detached' | 'checking' | 'none';
 
 /** One status bar item summarising every repo in the window. */
 export class StatusBar implements vscode.Disposable {
@@ -33,6 +33,7 @@ export class StatusBar implements vscode.Disposable {
     if (entries.every((e) => !e.snapshot)) return 'checking';
     if (entries.some((e) => e.snapshot?.state === 'error')) return 'error';
     if (entries.some((e) => e.snapshot?.state === 'upToDate')) return 'upToDate';
+    if (entries.some((e) => e.snapshot?.state === 'detached')) return 'detached';
     return 'noUpstream';
   }
 
@@ -76,6 +77,10 @@ export class StatusBar implements vscode.Disposable {
         item.text = t('status.upToDate');
         item.command = 'pushpug.showTeam';
         break;
+      case 'detached':
+        item.text = t('status.detached');
+        item.command = 'pushpug.showTeam';
+        break;
       case 'noUpstream':
         item.text = t('status.noUpstream');
         item.command = 'pushpug.showTeam';
@@ -114,7 +119,7 @@ export class StatusBar implements vscode.Disposable {
           line = t('tip.noUpstream', name, escapeMd(s.branch ?? ''));
           break;
         case 'detached':
-          line = t('tip.detached', name);
+          line = s.rebasing ? t('tip.rebasing', name) : t('tip.detached', name);
           break;
       }
       md.appendMarkdown(`- ${line}\n`);

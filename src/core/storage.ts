@@ -6,7 +6,7 @@
 //   heartbeats/<id>.json one per VS Code window: { ts, repos } written every 30 s
 //   worker.js            copy of the bundled worker (survives extension updates)
 //   worker-state.json    { lastCheckAt } — when the worker last ran a check
-import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync, renameSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Lang } from '../i18n';
@@ -45,8 +45,14 @@ export interface WorkerConfig {
   checksViaGh?: boolean;
 }
 
+/** One key per folder: VS Code may give a path through a link, git the real one. */
 export function repoKey(root: string): string {
-  const p = resolve(root);
+  let p = resolve(root);
+  try {
+    p = realpathSync.native(p);
+  } catch {
+    // gone or unreadable: the path as given
+  }
   return process.platform === 'win32' ? p.toLowerCase() : p;
 }
 

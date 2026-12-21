@@ -52,7 +52,7 @@ async function setIdentity(repo: string, name: string, email: string) {
   await git(repo, ['config', 'pull.rebase', 'false']);
 }
 
-export function write(repo: string, file: string, content: string): void {
+export function write(repo: string, file: string, content: string | Buffer): void {
   const p = join(repo, file);
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, content);

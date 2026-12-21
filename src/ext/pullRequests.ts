@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { runGit } from '../git/exec';
-import { workingTreeFiles, getConflictState } from '../git/repo';
+import { workingTreeFiles } from '../git/repo';
+import { getConflictState } from '../git/conflicts';
 import {
   taskBase,
   availableBranchName,
@@ -8,6 +9,7 @@ import {
   startTask,
   moveCommitsToBranch,
   pushBranch,
+  trackRemoteBranch,
   fetchBase,
   switchToBase,
   deleteTaskBranch,
@@ -30,7 +32,8 @@ import { listFiles } from '../core/messages';
 import { repoKey } from '../core/storage';
 import { readSettings, type PrWorkflow } from './settings';
 import { t } from './l10n';
-import { showGitError, type Actions } from './actions';
+import type { Actions } from './actions';
+import { showGitError } from './gitErrors';
 import { fetchRequester, type ChecksWatcher } from './checks';
 import type { Alerts } from './alerts';
 import type { RepoEntry, RepoManager } from './repoManager';
@@ -301,7 +304,17 @@ export class PullRequests implements vscode.Disposable {
     }
     const picked = await this.askBranch(entry.root, move && waiting.length === 1 ? waiting[0].subject : '');
     if (!picked) return;
-    const r = await this.repos.withLock(entry.root, () => (move ? moveCommitsToBranch(entry.root, picked.name, base) : startTask(entry.root, picked.name, base)));
+    const r = await this.repos.withLock(entry.root, async () => {
+      // Moving commits works offline, so a failed fetch doesn't matter; it only makes taken names known.
+      if (move) await fetchBase(entry.root, base);
+      const create = move ? moveCommitsToBranch : startTask;
+      picked.name = await availableBranchName(entry.root, picked.title);
+      const first = await create(entry.root, picked.name, base);
+      if (first.kind !== 'exists') return first;
+      // Taken by a branch the fetch just brought in: the next free name.
+      picked.name = await availableBranchName(entry.root, picked.title);
+      return create(entry.root, picked.name, base);
+    });
     this.log.appendLine(`[pr] ${entry.name}: start ${picked.name} → ${r.kind}`);
     if (!(await this.reportBranchResult(r))) return;
     if (picked.title) await this.rememberTitle(entry.root, picked.name, picked.title);
@@ -359,10 +372,12 @@ export class PullRequests implements vscode.Disposable {
     this.log.appendLine(`[pr] ${entry.name}: push ${target} → ${pushed.kind}`);
     await this.repos.refresh(entry.root, { fetch: false });
     if (pushed.kind === 'rejected') {
-      await this.actions.offerMergeThenPush(entry, t('pr.send.rejected'), pushed.message);
-      return;
-    }
-    if (pushed.kind !== 'ok') {
+      // Not connected to its own branch, a pull and push could go to the wrong one.
+      if (!(await this.repos.withLock(entry.root, () => trackRemoteBranch(entry.root, base.remote, target)))) return showGitError(pushed.message);
+      await this.repos.refresh(entry.root, { fetch: false, quiet: true });
+      if (!(await this.actions.offerMergeThenPush(entry, t('pr.send.rejected'), pushed.message))) return;
+      commits = await commitsNotOnBase(entry.root, base.baseRef);
+    } else if (pushed.kind !== 'ok') {
       await showGitError(pushed.message, pushed.kind === 'error' ? pushed.code : 'other');
       return;
     }
@@ -383,7 +398,7 @@ export class PullRequests implements vscode.Disposable {
     if (!request) return fallback('not signed in');
     const existing = await findPullRequest(request, slug, target);
     if (existing.kind === 'ok' && existing.pr && (existing.pr.status === 'open' || existing.pr.status === 'draft' || existing.pr.status === 'conflict')) {
-      await this.afterSend(entry, existing.pr, t('pr.send.updated', commits.length, existing.pr.number));
+      await this.afterSend(entry, existing.pr, t('pr.send.updated', existing.pr.number));
       return;
     }
     const created = await createPullRequest(request, slug, { title, body: prBody(commits), head: target, base: base.base });
@@ -442,7 +457,6 @@ export class PullRequests implements vscode.Disposable {
     const r = await this.repos.withLock(entry.root, () => switchToBase(entry.root, base));
     this.log.appendLine(`[pr] ${entry.name}: back to ${base.base} → ${r.kind}`);
     if (!(await this.reportBranchResult(r))) return;
-    await this.repos.refresh(entry.root, { fetch: false });
     const pulled = await this.actions.pull(entry.root);
     const pullOk = pulled?.kind === 'ok' || pulled?.kind === 'upToDate' || pulled?.kind === 'noUpstream';
     const deleted = pr?.status === 'merged' && pullOk && (await this.repos.withLock(entry.root, () => deleteTaskBranch(entry.root, branch, pr.headSha)));

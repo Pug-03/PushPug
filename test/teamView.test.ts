@@ -1,0 +1,227 @@
+// The My Team page (media/team.js) in headless Chrome. Skipped where Chrome isn't installed.
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { chromium, type Browser, type Page } from 'playwright-core';
+import { webviewStrings } from '../src/i18n';
+// @ts-expect-error plain JS helper shared with the screenshot script
+import { findChrome } from '../scripts/chrome.mjs';
+
+let chrome: string | undefined;
+try {
+  chrome = findChrome();
+} catch {
+  /* not installed */
+}
+
+const repo = (over: object) => ({
+  root: '/r', name: 'shop', branch: 'main', upstream: 'origin/main', state: 'upToDate', phase: 'idle', behind: 0, ahead: 0,
+  incoming: [], recent: [], overlap: [], conflict: null, error: null, checkedAt: Date.now(), lastResult: null, ...over,
+});
+const commit = (over: object) => ({ sha: 'a'.repeat(40), author: 'Alice', email: 'a@x', time: 1, subject: 'Work', isNew: false, ...over });
+const failed = { state: 'failure', passed: 0, total: 1, items: [{ id: 'run-1', name: 'unit tests', state: 'failure', duration: 75, canExplain: true }] };
+const both = (a: string, b: string, deletes = '') => [a, b].map((side) => ({ side, deletes: side === deletes }));
+
+describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
+  let browser: Browser;
+  let page: Page;
+  before(async () => {
+    browser = await chromium.launch({ executablePath: chrome, headless: true });
+  });
+  after(() => browser?.close());
+
+  async function open(...repos: object[]) {
+    page = await browser.newPage();
+    await page.clock.install();
+    const init = JSON.stringify({ lang: 'en', theme: 'light', strings: webviewStrings('en'), view: { repos, selected: 0 } }).replace(/</g, '\\u003c');
+    await page.setContent(`<html><body><div id="app"></div><script type="application/json" id="pp-init">${init}</script></body></html>`);
+    await page.evaluate('window.posted = []; window.acquireVsCodeApi = () => ({ postMessage: (m) => posted.push(m), getState() {}, setState() {} })');
+    for (const f of ['vendor/gsap.min.js', 'vendor/MorphSVGPlugin.min.js', 'mascot.js', 'icons.js', 'team.js']) await page.addScriptTag({ path: resolve('media', f) });
+  }
+  const send = (view: object) => page.evaluate((v) => (globalThis as any).dispatchEvent(new (globalThis as any).MessageEvent('message', { data: { type: 'view', view: v } })), view);
+  const mode = () => page.locator('#hero').getAttribute('data-mode');
+  const posted = () => page.evaluate('posted.filter((m) => m.type !== "ready")');
+
+  test('"merged" celebrates a few seconds, then shows the real state by itself', async () => {
+    await open(repo({}));
+    const at = await page.evaluate('Date.now()');
+    await send({ repos: [repo({ lastResult: { kind: 'ok', pulled: 3, at } })], selected: 0 });
+    assert.equal(await mode(), 'success');
+    await page.clock.runFor(3000);
+    assert.equal(await mode(), 'success');
+    await page.clock.runFor(1000);
+    assert.equal(await mode(), 'upToDate');
+  });
+
+  test('the pug stops moving while it is scrolled out of sight', async () => {
+    await open(repo({}));
+    const paused = async (want: boolean) => {
+      for (const end = Date.now() + 5000; (await page.evaluate('gsap.globalTimeline.paused()')) !== want; ) assert.ok(Date.now() < end, `paused: ${want}`);
+    };
+    await page.evaluate('document.body.style.height = "5000px"; scrollTo(0, 4000)');
+    await paused(true);
+    await page.evaluate('scrollTo(0, 0)');
+    await paused(false);
+  });
+
+  test('finished blinks are not kept', async () => {
+    await open(repo({ state: 'behind', behind: 1 }));
+    await page.clock.runFor(30_000);
+    const kept = (await page.evaluate('(({ timers, loops }) => timers.length + loops.length)(document.querySelector("svg.pug").__pug)')) as number;
+    assert.ok(kept <= 8, `${kept} kept`);
+  });
+
+  test('the celebration makes way for an undo and for a new conflict', async () => {
+    await open(repo({}));
+    const ok = { kind: 'ok', pulled: 3, at: (await page.evaluate('Date.now()')) as number };
+    await send({ repos: [repo({ lastResult: ok })], selected: 0 });
+    assert.equal(await mode(), 'success');
+    await send({ repos: [repo({ lastResult: ok, state: 'behind', behind: 1, incoming: [commit({})] })], selected: 0 });
+    assert.equal(await mode(), 'behind');
+    await send({ repos: [repo({ lastResult: { kind: 'mergeConflict', at: ok.at + 1 }, state: 'conflict', conflict: { kind: 'merge', files: ['a.txt'], pick: [] } })], selected: 0 });
+    assert.equal(await mode(), 'conflict');
+  });
+
+  test('the celebration belongs to one repo', async () => {
+    await open(repo({}), repo({ root: '/other', name: 'api' }));
+    const at = await page.evaluate('Date.now()');
+    await send({ repos: [repo({ lastResult: { kind: 'ok', pulled: 3, at } }), repo({ root: '/other', name: 'api' })], selected: 0 });
+    await page.getByRole('button', { name: 'api' }).click();
+    assert.equal(await mode(), 'upToDate');
+  });
+
+  test('binary and text conflicts: pick a side or fix, Merge Editor on the text file', async () => {
+    await open(repo({ state: 'conflict', conflict: { kind: 'autostash', files: ['img/a.png', 'z.txt'], pick: [{ file: 'img/a.png', reason: 'binary', choices: both('mine', 'team') }] } }));
+    await page.getByRole('button', { name: 'Use mine: img/a.png' }).click();
+    await page.getByRole('button', { name: "Use teammate's: img/a.png" }).click();
+    await page.getByRole('button', { name: 'Fix: z.txt' }).click();
+    await page.getByRole('button', { name: 'Open Merge Editor' }).click();
+    assert.deepEqual(await posted(), [
+      { type: 'chooseSide', root: '/r', file: 'img/a.png', side: 'mine' },
+      { type: 'chooseSide', root: '/r', file: 'img/a.png', side: 'team' },
+      { type: 'openFile', root: '/r', file: 'z.txt' },
+      { type: 'mergeEditor', root: '/r', file: 'z.txt' },
+    ]);
+    assert.equal(await page.locator('.help').count(), 1);
+  });
+
+  test('only files to pick: no Merge Editor button and no help card', async () => {
+    await open(repo({ state: 'conflict', conflict: { kind: 'merge', files: ['.DS_Store'], pick: [{ file: '.DS_Store', reason: 'binary', choices: both('mine', 'team') }] } }));
+    assert.equal(await page.getByRole('button', { name: 'Open Merge Editor' }).count(), 0);
+    assert.equal(await page.locator('.help').count(), 0);
+    await page.getByRole('button', { name: 'Stop tracking .DS_Store' }).click();
+    assert.deepEqual(await posted(), [{ type: 'untrackDsStore', root: '/r' }]);
+  });
+
+  test('a choice that deletes the file says so', async () => {
+    await open(repo({ state: 'conflict', conflict: { kind: 'merge', files: ['n.txt'], pick: [{ file: 'n.txt', reason: 'deleted', choices: both('mine', 'team', 'team') }] } }));
+    assert.equal(await page.getByRole('button', { name: "Use teammate's (delete): n.txt" }).count(), 1);
+    assert.equal(await page.getByRole('button', { name: 'Use mine: n.txt' }).count(), 1);
+  });
+
+  test('a conflicting pull request can be sent again once main is merged in', async () => {
+    const card = (ahead: number) => repo({ branch: 'task/x', ahead, pr: { base: 'main', branch: 'task/x', onBase: false, unpushed: 2, github: true, workflow: 'ask', pr: { number: 7, title: 'x', url: 'https://github.com/a/b/pull/7', status: 'conflict' } } });
+    await open(card(0));
+    const send = page.getByRole('button', { name: 'Send new commits' });
+    assert.equal(await send.count(), 0);
+    await page.evaluate((v) => (globalThis as any).postMessage({ type: 'view', view: v }, '*'), { repos: [card(1)], selected: 0 });
+    await send.click();
+    assert.deepEqual(await posted(), [{ type: 'pr', root: '/r', act: 'send' }]);
+  });
+
+  test('the headline follows the branch, the error and the authors', async () => {
+    const headline = () => page.locator('#hero .hero-text').innerText();
+    await open(repo({ state: 'noUpstream', upstream: null, branch: 'feature/cart' }));
+    await send({ repos: [repo({ state: 'noUpstream', upstream: null, branch: 'bugfix/pay' })], selected: 0 });
+    assert.match(await headline(), /bugfix\/pay/);
+    await send({ repos: [repo({ state: 'error', error: { code: 'other', text: 'first' } })], selected: 0 });
+    await send({ repos: [repo({ state: 'error', error: { code: 'other', text: 'second' } })], selected: 0 });
+    assert.match(await headline(), /second/);
+    const by = (author: string) => repo({ state: 'behind', behind: 1, incoming: [commit({ author, email: author })] });
+    await send({ repos: [by('Alice')], selected: 0 });
+    await send({ repos: [by('Carol')], selected: 0 });
+    assert.match(await headline(), /Carol/);
+  });
+
+  test('a rebase waiting to be continued is not "switch branch"', async () => {
+    await open(repo({ state: 'detached', branch: null, upstream: null, rebasing: true }));
+    assert.equal(await page.getByRole('button', { name: 'Switch branch' }).count(), 0);
+    await page.getByRole('button', { name: 'Open Source Control' }).click();
+    assert.deepEqual(await posted(), [{ type: 'command', id: 'scm' }]);
+  });
+
+  test('redrawing keeps the keyboard focus, and unchanged history is left alone', async () => {
+    const view = (over: object = {}) => ({ repos: [repo({ state: 'behind', behind: 1, recent: [commit({ checks: failed })], ...over }), repo({ root: '/other', name: 'api' })], selected: 0 });
+    await open(...view().repos);
+    const focused = () => page.evaluate('document.activeElement.getAttribute("data-act")');
+    await page.locator('[data-act=toggleChecks]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await focused(), 'toggleChecks');
+    await page.evaluate('document.querySelector(".tl-item").kept = true');
+    await send(view({ checkedAt: Date.now() + 1 }));
+    assert.equal(await page.evaluate('document.querySelector(".tl-item").kept'), true);
+    await page.getByRole('button', { name: 'api' }).focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await focused(), 'select');
+    await page.locator('[data-act=push]').focus();
+    await send(view());
+    assert.equal(await focused(), 'push');
+  });
+
+  test('when the pressed button is gone, the focus goes to the next one or the headline', async () => {
+    const conflict = (...files: string[]) => repo({ state: 'conflict', conflict: { kind: 'merge', files: [...files, 'z.txt'], pick: files.map((file) => ({ file, reason: 'binary', choices: both('mine', 'team') })) } });
+    await open(conflict('a.png', 'b.png'));
+    await page.locator('summary').click(); // closed by the user
+    await page.getByRole('button', { name: 'Use mine: a.png' }).focus();
+    await send({ repos: [conflict('b.png')], selected: 0 });
+    assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Use mine: b.png');
+    assert.equal(await page.evaluate('document.querySelector("details.help").open'), false, 'the help card stays closed');
+    await send({ repos: [repo({ state: 'behind', behind: 1, incoming: [commit({})] })], selected: 0 });
+    await page.locator('[data-act=pull]').focus();
+    await send({ repos: [repo({ phase: 'pulling' })], selected: 0 });
+    assert.equal(await page.evaluate('document.activeElement.className'), 'hero-title');
+  });
+
+  test('a failure log keeps its place when another commit arrives', async () => {
+    const mine = commit({ checks: failed });
+    await open(repo({ recent: [mine] }));
+    await page.addStyleTag({ path: resolve('media', 'team.css') });
+    await page.locator('[data-act=toggleChecks]').click();
+    await page.locator('[data-act=why]').click();
+    await page.evaluate((d) => (globalThis as any).dispatchEvent(new (globalThis as any).MessageEvent('message', { data: d })), {
+      type: 'checkDetail', sha: 'a'.repeat(40), id: 'run-1', detail: { kind: 'tests', log: Array.from({ length: 200 }, (_, i) => `line ${i}`) },
+    });
+    await page.locator('.ck-log').focus();
+    await page.evaluate('document.querySelector(".ck-log").scrollTop = 120');
+    await send({ repos: [repo({ recent: [commit({ sha: 'b'.repeat(40) }), mine] })], selected: 0 });
+    assert.deepEqual(await page.evaluate('[document.activeElement.className, document.querySelector(".ck-log").scrollTop]'), ['ck-log', 120]);
+  });
+
+  test('cards fit a narrow side bar', async () => {
+    const long = 'a-very-long-file-name-that-goes-on.png';
+    await open(repo({ state: 'conflict', recent: [commit({ checks: failed })], conflict: { kind: 'other', files: [long, '.DS_Store'], pick: [long, '.DS_Store'].map((file) => ({ file, reason: 'deleted', choices: both('current', 'incoming', 'incoming') })) } }));
+    await page.locator('[data-act=toggleChecks]').click();
+    for (const f of ['base.css', 'team.css']) await page.addStyleTag({ path: resolve('media', f) });
+    await page.locator('[data-act=why]').click();
+    await page.evaluate((d) => (globalThis as any).dispatchEvent(new (globalThis as any).MessageEvent('message', { data: d })), {
+      type: 'checkDetail', sha: 'a'.repeat(40), id: 'run-1', detail: { step: 'Run npm test', kind: 'tests', log: ['x'], url: 'https://github.com/a' },
+    });
+    await page.setViewportSize({ width: 170, height: 800 });
+    const wide = await page.evaluate(`[...document.querySelectorAll('.alert-card button, .alert-card p, .ck-why, .ck-name')].filter((e) => e.getBoundingClientRect().right > innerWidth || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)`);
+    assert.deepEqual(wide, []);
+    const why = await page.evaluate(`(() => { const p = document.querySelector('.ck-panel').getBoundingClientRect(), b = document.querySelector('.ck-why').getBoundingClientRect(); return b.right <= p.right && document.querySelector('.ck-name').clientWidth > 40; })()`);
+    assert.equal(why, true, '"Why did it fail?" and the check name are visible');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    assert.equal(await page.evaluate(`(() => { const p = document.querySelector('.ck-panel').getBoundingClientRect().right; return [...document.querySelectorAll('.ck-detail *, .ck-state')].every((e) => e.getBoundingClientRect().right <= p); })()`), true, 'the answer fits');
+    const same = 'src/components/a-long-name-of-file.tsx';
+    await send({ repos: [repo({ state: 'behind', behind: 1, incoming: [commit({})], overlap: [same] })], selected: 0 });
+    assert.equal(await page.locator('.files').count(), 1);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the same-file card fits');
+    await send({ repos: [repo({ phase: 'pulling' })], selected: 0 });
+    for (const width of [170, 261, 275, 300, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fits = `(() => { const h = document.querySelector('.hero').getBoundingClientRect(); return [...document.querySelectorAll('.hero-mascot, .hero-extra, .merge-art')].every((e) => e.getBoundingClientRect().left >= h.left && e.getBoundingClientRect().right <= h.right); })()`;
+      assert.equal(await page.evaluate(fits), true, `the pulling picture fits at ${width}`);
+    }
+  });
+});

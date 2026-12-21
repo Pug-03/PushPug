@@ -258,8 +258,10 @@
     this.loops = [];
     this.timers = [];
   };
-  Pug.prototype.later = function (sec, fn) { this.timers.push(gsap.delayedCall(sec, fn)); };
-  Pug.prototype.keep = function (t) { this.loops.push(t); return t; };
+  // Only what still runs is kept: a panel can stay open all day, and every blink adds one.
+  function running(list) { return list.filter(function (t) { return t.totalProgress() < 1; }); }
+  Pug.prototype.later = function (sec, fn) { this.timers = running(this.timers).concat(gsap.delayedCall(sec, fn)); };
+  Pug.prototype.keep = function (t) { this.loops = running(this.loops).concat(t); return t; };
 
   /** Tween (or set, when dur is 0) every feature to an expression. */
   Pug.prototype.face = function (f, tl, at, dur) {
@@ -434,7 +436,7 @@
       var t = gsap.timeline();
       t.to(eyes, { scaleY: 0.08, duration: 0.06, ease: 'power2.in' }).to(eyes, { scaleY: 1, duration: 0.12, ease: 'power2.out' });
       if (Math.random() < 0.22) t.to(eyes, { scaleY: 0.08, duration: 0.06 }, '+=0.08').to(eyes, { scaleY: 1, duration: 0.12 });
-      self.loops.push(t);
+      self.keep(t);
       self.later(rnd(3, 6), go);
     };
     self.later(rnd(1, 3.5), go);
@@ -561,7 +563,7 @@
             .to(q.smile, { opacity: 0, scaleY: 0.3, duration: 0.15 }, '+=1.2').to(q.mouth, { opacity: 1, duration: 0.1 }, '<')
             .to(q.blush, { scale: 0.9, opacity: 0.5, duration: 0.3 }, '<');
         }
-        self.loops.push(t);
+        self.keep(t);
         self.later(rnd(6, 14), idle);
       };
       this.later(rnd(3, 7), idle);
@@ -590,7 +592,7 @@
           .to(q.tilt, { rotation: -8 * dir, duration: 0.5, ease: 'power2.inOut' }, '<')
           .to([q.lookL, q.lookR], { x: 5, y: -2, duration: 0.2 }, '+=0.6')
           .to(q.tilt, { rotation: f.tilt, duration: 0.4, ease: 'power2.inOut' }, '<');
-        self.loops.push(t);
+        self.keep(t);
         self.later(t.duration() + rnd(0.3, 1.2), look);
       };
       look();
@@ -604,7 +606,7 @@
         var t = gsap.timeline();
         barkOnce(t, q, 0);
         barkOnce(t, q, 0.35);
-        self.loops.push(t);
+        self.keep(t);
         self.later(rnd(4, 7), again);
       };
       this.later(rnd(3.5, 5.5), again);
@@ -660,12 +662,34 @@
     }
   };
 
+  // ---------- stop when nobody can see it ----------
+  // Panel hidden, or every pug scrolled out of sight: stop the clock so idle loops cost nothing.
+  var inSight = new Set();
+  var onScreen = gsap && window.IntersectionObserver && new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) inSight.add(e.target); else inSight.delete(e.target); });
+    runOrRest();
+  });
+  function runOrRest() {
+    if (document.hidden || (onScreen && !inSight.size)) {
+      gsap.globalTimeline.pause();
+      gsap.ticker.sleep();
+    } else {
+      gsap.ticker.wake();
+      gsap.globalTimeline.resume();
+    }
+  }
+  if (gsap) {
+    gsap.ticker.fps(30); // half the work of 60, and the same to the eye at this size
+    document.addEventListener('visibilitychange', runOrRest);
+  }
+
   // ---------- public API ----------
   function controller(svg) {
     if (!svg) return null;
     if (!svg.__pug) {
       svg.__pug = new Pug(svg);
       svg.__pug.play(svg.getAttribute('data-pose') || 'sit');
+      if (onScreen) onScreen.observe(svg);
     }
     return svg.__pug;
   }
@@ -678,14 +702,6 @@
 
   function mountAll(root) {
     (root || document).querySelectorAll('svg.pug').forEach(function (s) { controller(s); });
-  }
-
-  // Hidden panel or tab: stop the clock so idle loops cost nothing.
-  if (gsap && typeof document.addEventListener === 'function') {
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) gsap.globalTimeline.pause();
-      else gsap.globalTimeline.resume();
-    });
   }
 
   if (typeof MutationObserver !== 'undefined' && document.documentElement) {

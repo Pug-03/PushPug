@@ -278,6 +278,7 @@
   margin: var(--pp-s2) 0 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 .file-link {
@@ -346,6 +347,42 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A file that can't be fixed as text: why, and the versions to pick from. */
+.cf-files .cf-pick {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.cf-why,
+.cf-choices {
+  grid-column: 1 / -1;
+}
+.alert-card .cf-why {
+  margin: 0;
+  color: var(--pp-text-muted);
+}
+.cf-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cf-choices .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cf-ds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-bottom: var(--pp-s3);
+}
+.alert-card .cf-ds p {
+  margin: 0;
+}
+.cf-ds .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .btn-sm {
   min-height: 26px;
   padding: 2px 10px;
@@ -385,32 +422,22 @@
 }
 .help dd {
   margin: 0;
+  padding-left: calc(var(--pp-s2) + 3px);
   color: var(--pp-text-muted);
   font-size: 12.5px;
 }
-.tag {
-  display: inline-block;
-  padding: 0 8px;
-  border-radius: var(--pp-r-sm);
-  font-size: 11.5px;
+/* Plain text with a coloured edge: these name choices in the editor, they aren't buttons. */
+.choice {
+  padding-left: var(--pp-s2);
+  border-left: 3px solid var(--pp-border);
+  font-size: 12.5px;
   font-weight: 700;
-  font-family: var(--pp-mono);
 }
-.tag.cur {
-  background: color-mix(in srgb, #3fb950 20%, transparent);
-  color: var(--pp-success);
+.choice.cur {
+  border-color: #3fb950;
 }
-.tag.inc {
-  background: color-mix(in srgb, #388bfd 20%, transparent);
-  color: #2f6fd6;
-}
-.theme-dark .tag.inc,
-.vscode-dark .tag.inc {
-  color: #79b8ff;
-}
-.tag.both {
-  background: var(--pp-surface-2);
-  color: var(--pp-text);
+.choice.inc {
+  border-color: #388bfd;
 }
 .help-tip {
   margin-top: var(--pp-s3);
@@ -699,9 +726,10 @@
   border-top: 1px solid var(--pp-border);
 }
 .ck-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--pp-s2);
+  gap: 2px var(--pp-s2);
   padding: 6px 8px;
   font-size: 12px;
 }
@@ -719,7 +747,6 @@
   color: var(--pp-text-muted);
 }
 .ck-name {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -732,9 +759,11 @@
   white-space: nowrap;
 }
 .ck-why {
+  grid-column: 2 / -1;
+  justify-self: start;
   border: 0;
   background: none;
-  padding: 0 0 0 4px;
+  padding: 0;
   color: var(--pp-danger);
   font-size: 11px;
   font-weight: 700;
@@ -746,12 +775,19 @@
 }
 .ck-detail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 0 8px 8px 30px;
   font-size: 12px;
   animation: ck-open var(--pp-mid) var(--pp-ease-out);
 }
+.ck-detail .btn {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
 .ck-step {
+  overflow-wrap: anywhere;
   font-weight: 700;
 }
 .ck-explain {
@@ -916,7 +952,30 @@ body {
 .tl-meta > * {
   white-space: nowrap;
 }
+/* The pug and the merge picture don't fit next to each other. */
+@container (max-width: 310px) {
+  .hero[data-mode='pulling'] .hero-art,
+  .hero[data-mode='success'] .hero-art {
+    flex-direction: column;
+    max-width: 100%;
+  }
+  .hero[data-mode='pulling'] .mascot,
+  .hero[data-mode='success'] .mascot {
+    width: 96px;
+    height: auto;
+  }
+  .hero-extra svg {
+    max-width: 100%;
+  }
+}
 @container (max-width: 260px) {
+  .ck-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .ck-state {
+    grid-column: 2;
+    white-space: normal;
+  }
   .tm {
     gap: var(--pp-s2);
     padding: var(--pp-s2) var(--pp-s2) var(--pp-s3);
@@ -1001,4 +1060,8 @@ body {
     flex-basis: 100%;
     padding-left: 22px;
   }
+}
+/* Only focused by script, as a place to continue from. */
+.hero-title:focus {
+  outline: none;
 }

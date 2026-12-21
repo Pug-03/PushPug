@@ -510,7 +510,7 @@
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",
     "pretest": "node scripts/build.mjs --tests",
-    "test": "node --test --test-concurrency=1 \"out-test/*.test.js\"",
+    "test": "node --test --test-concurrency=1 --test-timeout=120000 \"out-test/*.test.js\"",
     "icon": "node scripts/render-icon.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "package": "vsce package --no-dependencies",

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
-import { webviewStrings, type Lang } from '../i18n';
+import type { Lang } from '../i18n';
 import type { ThemeSetting } from './settings';
 
 export interface PageOptions {
@@ -59,8 +59,4 @@ ${['base.css', ...o.styles].map((s) => `<link rel="stylesheet" href="${media(s)}
 ${['vendor/gsap.min.js', 'vendor/MorphSVGPlugin.min.js', 'mascot.js', 'icons.js', ...o.scripts].map((s) => `<script nonce="${nonce}" src="${media(s)}"></script>`).join('\n')}
 </body>
 </html>`;
-}
-
-export function stringsFor(lang: Lang): Record<string, string> {
-  return webviewStrings(lang);
 }

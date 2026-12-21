@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTeam, write, read, commitAll, commitAndPush, editLine, type Team } from './helpers';
 import { git, runGit } from '../src/git/exec';
-import { pull } from '../src/git/repo';
+import { currentBranch, pull } from '../src/git/repo';
 import { captureBeforePull, finishUndoRecord, undoMerge, canUndo, safePush, fingerprint, UNDO_WINDOW_MS, type UndoRecord } from '../src/git/safety';
 import { explainGitError } from '../src/core/gitErrors';
 
@@ -76,7 +76,7 @@ describe('undo the last merge', () => {
 
     // A brand-new file counts too.
     await git(t.bob, ['checkout', '--', 'app.txt']);
-    rec = { ...rec, postFingerprint: (await finishUndoRecord(t.bob, { preHead: rec.preHead, preStash: null }))!.postFingerprint };
+    rec = { ...rec, postFingerprint: (await finishUndoRecord(t.bob, { branch: rec.branch, preHead: rec.preHead, preStash: null }))!.postFingerprint };
     write(t.bob, 'scratch.txt', 'new');
     assert.deepEqual(await canUndo(rec), { kind: 'changed' });
   });
@@ -131,7 +131,7 @@ describe('push with a check first', () => {
     await git(t.bob, ['checkout', '-q', '-b', 'feature', 'origin/main']);
     write(t.bob, 'f.txt', 'f');
     await commitAll(t.bob, 'Feature');
-    assert.deepEqual(await safePush(t.bob), { kind: 'ok', pushed: 1 });
+    assert.deepEqual(await safePush(t.bob, { ontoMain: (await currentBranch(t.bob))! }), { kind: 'ok', pushed: 1 });
     const remoteHead = (await git(t.alice, ['ls-remote', 'origin', 'main'])).split('\t')[0];
     assert.equal(remoteHead, await head(t.bob));
     assert.equal((await git(t.bob, ['rev-parse', 'origin/main'])).trim(), await head(t.bob));
