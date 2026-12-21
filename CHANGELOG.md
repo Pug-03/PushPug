@@ -24,6 +24,7 @@
 
 Your work is safer:
 
+- Fix: a pull with uncommitted work turned a staged deletion or rename into an unstaged one; it stays staged now
 - Fix: on a Mac or Windows PC, a pull that would bring names differing only in case (`Readme` and `README`, `É` and
   `é`) failed with a Git error or left Undo unavailable. PushPug now stops first, changes nothing, and names the files
 - Fix: **Undo** brought back a file you had deleted when a folder (or only Finder's `.DS_Store`) was in its place, or
@@ -64,6 +65,8 @@ Lighter on your computer:
 
 More fixes:
 
+- In a narrow side bar with a wide font (as on Linux), **Why did it fail?** wraps instead of spilling out
+- Pull request lookups stop when PushPug shuts down instead of running on in the background
 - Esc in the "which repository?" list pulled the first one anyway
 - A hook that refuses the merge commit showed "0 files in conflict" instead of the hook's own message, and hooks that take
   over 30 seconds were cut off
