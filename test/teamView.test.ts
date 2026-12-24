@@ -226,6 +226,48 @@ describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
     assert.equal(await page.evaluate('document.activeElement.className'), 'hero-title');
   });
 
+  test('pressing Pull while Pug barks leaves no bark lines on the cheeks', async () => {
+    await open(repo({}));
+    const lines = () => page.evaluate('Number(getComputedStyle(document.querySelector(".p-barkLines")).opacity)');
+    await page.clock.runFor(1000);
+    await send({ repos: [repo({ state: 'behind', behind: 1, incoming: [commit({})] })], selected: 0 });
+    await page.clock.runFor(500);
+    assert.equal(await lines(), 0, 'not before the first bark');
+    for (let i = 0; i < 40 && !((await lines()) as number); i++) await page.clock.runFor(50);
+    assert.ok(((await lines()) as number) > 0, 'barking');
+    await send({ repos: [repo({ phase: 'pulling' })], selected: 0 });
+    await page.clock.runFor(1500);
+    assert.equal(await lines(), 0);
+  });
+
+  test('stars, hearts and a poke cut short by the next state leave nothing behind', async () => {
+    await open(repo({}));
+    const opacity = (part: string) => page.evaluate(`Math.max(...[...document.querySelectorAll('.p-${part}')].map((e) => Number(getComputedStyle(e).opacity)))`) as Promise<number>;
+    const until = async (part: string) => {
+      for (let i = 0; i < 80 && (await opacity(part)) < 0.5; i++) await page.clock.runFor(50);
+      assert.ok((await opacity(part)) >= 0.5, `${part} shown`);
+    };
+    const poke = () => page.evaluate(`document.querySelector('.mascot').dispatchEvent(new PointerEvent('pointerdown', { button: 0 })); document.dispatchEvent(new PointerEvent('pointerup'))`);
+    const behind = () => send({ repos: [repo({ state: 'behind', behind: 1, incoming: [commit({})] })], selected: 0 });
+    const pulling = () => send({ repos: [repo({ phase: 'pulling' })], selected: 0 });
+    await page.clock.runFor(1000);
+    await send({ repos: [repo({ lastResult: { kind: 'ok', pulled: 1, at: await page.evaluate('Date.now()') } })], selected: 0 });
+    await until('star');
+    await pulling();
+    await page.clock.runFor(1000);
+    assert.equal(await opacity('star'), 0);
+    for (let i = 0; i < 5; i++) await poke();
+    await until('heartUp');
+    await behind();
+    await page.clock.runFor(1000);
+    assert.equal(await opacity('heartUp'), 0);
+    await poke();
+    await page.clock.runFor(200);
+    await pulling();
+    await page.clock.runFor(2000);
+    assert.equal(await opacity('knot'), 1, 'the poke does not bring the old face back');
+  });
+
   test('while pulling, the ropes run into the braid; with reduced motion they are drawn but still', async () => {
     await open(repo({}));
     for (const f of ['base.css', 'team.css']) await page.addStyleTag({ path: resolve('media', f) });

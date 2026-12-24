@@ -4,6 +4,8 @@
 
 - **New picture while pulling:** the two ropes in Pug's mouth (red is yours, blue is the team's) hang down and braid into
   one, in place of the lines and dots. It looks the same in a narrow and a wide side bar
+- **Fixed:** when Pug's state changed in the middle of a reaction, bits of it could stay: bark lines on the cheeks,
+  stars, hearts, or the face from before you clicked Pug
 
 ## 1.2.0 — 2026-12-21
 

@@ -333,6 +333,12 @@
     this.timers.forEach(function (t) { t.kill(); });
     this.loops = [];
     this.timers = [];
+    // A poke ends by putting back the face it started from: stop it, or the old face covers the new pose.
+    if (this.pokeTl) {
+      this.pokeTl.kill();
+      this.pokeTl = null;
+      gsap.to(this.parts.poke, { y: 0, rotation: 0, scaleX: 1, scaleY: 1, duration: 0.2, overwrite: true });
+    }
   };
   // Only what still runs is kept: a panel can stay open all day, and every blink adds one.
   function running(list) { return list.filter(function (t) { return t.totalProgress() < 1; }); }
@@ -382,6 +388,10 @@
     to(q.sniff, { opacity: f.sniff ? 1 : 0 });
     to(q.quest, { opacity: f.quest ? 1 : 0, scale: f.quest ? 1 : 0.3 });
     to(q.tear, { opacity: f.tear ? 1 : 0 });
+    // Short effects: when the next pose cuts them off, they would stay on the picture.
+    to(q.barkLines, { opacity: 0 });
+    q.stars.concat(q.hearts).forEach(function (el) { to(el, { opacity: 0 }); });
+    to(q.shadow, { opacity: 0.14, scaleX: 1 });
   };
 
   Pug.prototype.play = function (pose) {
@@ -534,7 +544,7 @@
     tl.to(q.root, { y: -6, scaleY: 1.06, duration: 0.08, ease: 'power2.out' }, at)
       .to(q.mouth, { opacity: 0, duration: 0.04 }, at)
       .to(q.bark, { opacity: 1, scaleY: 1, duration: 0.08, ease: 'back.out(3)' }, at)
-      .fromTo(q.barkLines, { opacity: 1, scale: 0.7, svgOrigin: '100 105' }, { opacity: 0, scale: 1.3, duration: 0.45, ease: 'power1.out' }, at + 0.03)
+      .fromTo(q.barkLines, { opacity: 1, scale: 0.7, svgOrigin: '100 105' }, { opacity: 0, scale: 1.3, duration: 0.45, ease: 'power1.out', immediateRender: false }, at + 0.03)
       .to(q.root, { y: 0, scaleY: 1, duration: 0.3, ease: 'elastic.out(1,0.4)' }, at + 0.1)
       .to(q.bark, { opacity: 0, scaleY: 0.3, duration: 0.12, ease: 'power2.in' }, at + 0.16)
       .to(q.mouth, { opacity: 1, duration: 0.06 }, at + 0.24);
