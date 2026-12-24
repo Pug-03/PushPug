@@ -105,13 +105,8 @@
   gap: var(--pp-s2);
   min-height: 100px;
 }
-.hero[data-mode='pulling'] .hero-art,
 .hero[data-mode='success'] .hero-art {
   flex-direction: row;
-}
-.hero[data-mode='pulling'] .mascot {
-  width: 110px;
-  height: 121px;
 }
 .hero[data-mode='success'] .mascot {
   width: 120px;
@@ -136,75 +131,58 @@
   margin-top: var(--pp-s1);
 }
 
-/* merging branches */
+/* Pulling: Pug holds two ropes that braid into one (M.braid in mascot.js). The ropes lie behind
+   the head in one shared picture, 240 units wide; the head is 200 of them. */
+.hero[data-mode='pulling'] .hero-art {
+  display: grid;
+  width: min(168px, 100%);
+  margin-top: -14px;
+}
+.hero[data-mode='pulling'] .hero-mascot,
+.hero[data-mode='pulling'] .hero-extra {
+  grid-area: 1 / 1;
+}
+.hero[data-mode='pulling'] .hero-mascot {
+  z-index: 1;
+  width: calc(100% * 200 / 240);
+  place-self: start center;
+}
+.hero[data-mode='pulling'] .mascot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* The braid has ropes of its own (hidden in every state, or the short ones flash by when the pull
+   ends), and they hang where the shadow would be. */
+.hero .p-rope,
+.hero[data-mode='pulling'] .p-shadow {
+  display: none;
+}
 .merge-art {
-  width: 150px;
-  height: 58px;
-  overflow: visible;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible; /* the tassel sways a little past the edge */
 }
-.merge-art .lane {
-  fill: none;
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.35;
-}
-.merge-art .lane-a {
-  stroke: var(--pp-accent);
-}
-.merge-art .lane-b {
-  stroke: var(--pp-node);
-}
-.merge-art .dot-a {
-  fill: var(--pp-accent);
-}
-.merge-art .dot-b {
-  fill: var(--pp-node);
-}
-.merge-art .flow {
-  opacity: 0;
-}
-.merge-art .flow-a {
-  animation: tm-flow-a 1.6s var(--pp-ease-in-out) infinite;
-}
-.merge-art .flow-b {
-  animation: tm-flow-b 1.6s var(--pp-ease-in-out) infinite;
-  animation-delay: 0.2s;
-}
-.merge-art .f2 {
-  animation-delay: 0.8s;
-}
-.merge-art .flow-b.f2 {
-  animation-delay: 1s;
-}
-.merge-art .meet {
-  fill: var(--pp-surface);
-  stroke: var(--pp-accent);
-  stroke-width: 3;
+.merge-art .braid-end {
   transform-box: fill-box;
-  transform-origin: center;
-  animation: tm-meet 0.8s var(--pp-ease-out) infinite;
+  transform-origin: 50% 30%;
 }
-.merge-art .end {
-  fill: var(--pp-accent);
+/* The bands run down both ropes into the braid; one step is one band, so the loop has no seam. */
+@media (prefers-reduced-motion: no-preference) {
+  .merge-art [stroke-dasharray] {
+    animation: tm-rope 0.6s linear infinite;
+  }
+  .merge-art .braid-end {
+    animation: tm-tassel 1.2s ease-in-out infinite alternate;
+  }
 }
-@keyframes tm-flow-a {
-  0% { transform: translate(8px, 14px); opacity: 0; }
-  10% { opacity: 1; }
-  50% { transform: translate(84px, 32px); opacity: 1; }
-  90% { opacity: 1; }
-  100% { transform: translate(160px, 32px); opacity: 0; }
+@keyframes tm-rope {
+  to { stroke-dashoffset: -9; }
 }
-@keyframes tm-flow-b {
-  0% { transform: translate(8px, 50px); opacity: 0; }
-  10% { opacity: 1; }
-  50% { transform: translate(84px, 32px); opacity: 1; }
-  90% { opacity: 1; }
-  100% { transform: translate(160px, 32px); opacity: 0; }
-}
-@keyframes tm-meet {
-  0%, 100% { transform: scale(1); }
-  40% { transform: scale(1.25); }
+@keyframes tm-tassel {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(7deg); }
 }
 
 /* self-drawing check */
@@ -970,14 +948,12 @@ body {
 .tl-meta > * {
   white-space: nowrap;
 }
-/* The pug and the merge picture don't fit next to each other. */
+/* The pug and the check mark don't fit next to each other. */
 @container (max-width: 310px) {
-  .hero[data-mode='pulling'] .hero-art,
   .hero[data-mode='success'] .hero-art {
     flex-direction: column;
     max-width: 100%;
   }
-  .hero[data-mode='pulling'] .mascot,
   .hero[data-mode='success'] .mascot {
     width: 96px;
     height: auto;
@@ -1005,7 +981,7 @@ body {
   .hero-art {
     min-height: 0;
   }
-  .hero .mascot {
+  .hero:not([data-mode='pulling']) .mascot {
     width: 96px;
     height: auto;
   }

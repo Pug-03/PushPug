@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New picture while pulling:** the two ropes in Pug's mouth (red is yours, blue is the team's) hang down and braid into
+  one, in place of the lines and dots. It looks the same in a narrow and a wide side bar
+
 ## 1.2.0 — 2026-12-21
 
 - **GitLab's own words:** on GitLab, alerts and My Team say *merge request !12* (GitHub: *pull request #12*), and

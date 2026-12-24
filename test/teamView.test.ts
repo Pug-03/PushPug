@@ -226,6 +226,20 @@ describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
     assert.equal(await page.evaluate('document.activeElement.className'), 'hero-title');
   });
 
+  test('while pulling, the ropes run into the braid; with reduced motion they are drawn but still', async () => {
+    await open(repo({}));
+    for (const f of ['base.css', 'team.css']) await page.addStyleTag({ path: resolve('media', f) });
+    const running = () => page.evaluate(`document.querySelector('.merge-art').getAnimations({ subtree: true }).map((a) => a.animationName).sort().join()`);
+    await send({ repos: [repo({ phase: 'pulling' })], selected: 0 });
+    assert.equal(await running(), 'tm-rope,tm-rope,tm-rope,tm-tassel');
+    await page.evaluate('document.querySelector(".merge-art").kept = true');
+    await send({ repos: [repo({ phase: 'pulling', checkedAt: Date.now() + 1 })], selected: 0 });
+    assert.equal(await page.evaluate('document.querySelector(".merge-art").kept'), true, 'an update during the pull does not restart the picture');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await running(), '');
+    assert.equal(await page.locator('.merge-art').isVisible(), true);
+  });
+
   test('a failure log keeps its place when another commit arrives', async () => {
     const mine = commit({ checks: failed });
     await open(repo({ recent: [mine] }));
@@ -268,6 +282,8 @@ describe('My Team page', { skip: chrome ? false : 'Chrome not found' }, () => {
       await page.setViewportSize({ width, height: 800 });
       const fits = `(() => { const h = document.querySelector('.hero').getBoundingClientRect(); return [...document.querySelectorAll('.hero-mascot, .hero-extra, .merge-art')].every((e) => e.getBoundingClientRect().left >= h.left && e.getBoundingClientRect().right <= h.right); })()`;
       assert.equal(await page.evaluate(fits), true, `the pulling picture fits at ${width}`);
+      const ratio = await page.evaluate(`document.querySelector('.mascot').getBoundingClientRect().width / document.querySelector('.merge-art').getBoundingClientRect().width`);
+      assert.ok(Math.abs((ratio as number) - 200 / 240) < 0.01, `the ropes stay behind the cheeks at ${width}`);
     }
   });
 });

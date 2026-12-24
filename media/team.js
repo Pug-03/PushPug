@@ -124,21 +124,6 @@
   }
 
   // ---------- Pieces ----------
-  function mergeArt() {
-    // Two branch lanes meet; commit dots travel along them (transform only).
-    return (
-      '<svg class="merge-art" viewBox="0 0 168 64" aria-hidden="true">' +
-        '<path class="lane lane-a" d="M8 14 L84 32 L160 32"/>' +
-        '<path class="lane lane-b" d="M8 50 L84 32"/>' +
-        '<g class="flow flow-a"><circle r="4.5" class="dot dot-a" /></g>' +
-        '<g class="flow flow-a f2"><circle r="4.5" class="dot dot-a" /></g>' +
-        '<g class="flow flow-b"><circle r="4.5" class="dot dot-b" /></g>' +
-        '<g class="flow flow-b f2"><circle r="4.5" class="dot dot-b" /></g>' +
-        '<circle class="meet" cx="84" cy="32" r="7"/>' +
-        '<circle class="end" cx="160" cy="32" r="5.5"/>' +
-      '</svg>'
-    );
-  }
   function checkArt() {
     return (
       '<svg class="check-art" viewBox="0 0 64 64" aria-hidden="true">' +
@@ -170,7 +155,7 @@
         break;
       }
       case 'pulling':
-        art = mergeArt();
+        art = M.braid();
         title = s('team.pulling'); sub = s('team.pullingSub');
         break;
       case 'success':

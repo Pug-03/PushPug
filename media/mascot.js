@@ -151,8 +151,9 @@
   var uid = 0;
 
   /** A twisted cotton rope: ink edge, cream core, coloured bands, a soft highlight. */
-  function rope(d, color) {
-    return line(d, 11) + line(d, 7.4, K.rope) + '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="7.4" stroke-dasharray="4 5"/>' + line(d, 1.6, '#fff', ' opacity=".45" transform="translate(0 -1.6)"');
+  function rope(d, color, thick) {
+    var w = thick || 7.4;
+    return line(d, w + 3.6) + line(d, w, K.rope) + '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + w + '" stroke-dasharray="4 5"/>' + line(d, 1.6, '#fff', ' opacity=".45" transform="translate(0 -1.6)"');
   }
 
   /** Soft shading: the fur lit from the top left, a darker mask, eye patches and blush that fade out. */
@@ -213,6 +214,41 @@
     s.push('<g class="p-stars">' + [0, 1, 2, 3, 4, 5].map(function (i) { return '<g class="p-star" opacity="0">' + shape(star(0, 0, 8), i % 2 ? K.coral : K.star, 2.2) + '</g>'; }).join('') + '</g>');
     s.push('</svg>');
     return s.join('');
+  }
+
+  /**
+   * My Team while pulling: the two ropes in Pug's mouth hang down and braid into one. Red is your
+   * side, blue the team's. Drawn behind the head and in its coordinates (viewBox 200 wide plus 20
+   * each side), so the ends stay tucked behind the cheeks while Pug tugs. team.css moves the bands.
+   */
+  function braidSvg() {
+    var id = 'pug-braid'; // always the same (one braid per page): My Team redraws the card when its HTML changes
+    var top = 206, half = 21, turns = 3, a = 9.5, w = 12;
+    var strand = function (side) {
+      var X = function (x) { return 100 + side * x; };
+      var d = 'M' + X(-46) + ' 126C' + X(-92) + ' 132 ' + X(-94) + ' 160 ' + X(-62) + ' 174C' + X(-34) + ' 186 ' + X(-a) + ' 184 ' + X(-a) + ' ' + top;
+      for (var i = 0; i < turns; i++) {
+        var from = i % 2 ? a : -a, y = top + i * half;
+        d += 'C' + X(from) + ' ' + (y + half * 0.364) + ' ' + X(-from) + ' ' + (y + half * 0.636) + ' ' + X(-from) + ' ' + (y + half);
+      }
+      return d;
+    };
+    var red = strand(1), blue = strand(-1), end = top + turns * half;
+    // Red goes under blue, then over it, in turn: the same red rope again, only where it is on top.
+    var over = '';
+    for (var i = 0; i < turns; i += 2) over += 'M70 ' + (top + i * half) + 'H130V' + (top + (i + 1) * half) + 'H70Z';
+    var fringe = [[-15, K.ropeRed], [15, K.ropeBlue], [-5, K.rope], [5, K.rope]].map(function (f) {
+      var d = 'M' + (100 + f[0] * 0.5) + ' ' + end + 'L' + (100 + f[0]) + ' ' + (end + 16);
+      return line(d, 11) + line(d, 7.4, f[1]);
+    }).join('');
+    return '<svg class="merge-art" viewBox="-20 -24 240 ' + (end + 46) + '" aria-hidden="true">' +
+      '<defs><clipPath id="' + id + '"><path d="' + over + '"/></clipPath></defs>' +
+      rope(red, K.ropeRed, w) + rope(blue, K.ropeBlue, w) +
+      '<g class="braid-over" clip-path="url(#' + id + ')">' + rope(red, K.ropeRed, w) + '</g>' +
+      '<g class="braid-end">' + fringe + shape(oval(100, end, 19, 10), K.rope, 3) +
+        line('M89 ' + (end - 6) + 'C93 ' + (end - 2) + ' 93 ' + (end + 3) + ' 90 ' + (end + 6), 4, K.ropeRed) +
+        line('M110 ' + (end - 6) + 'C114 ' + (end - 2) + ' 114 ' + (end + 3) + ' 111 ' + (end + 6), 4, K.ropeBlue) + '</g>' +
+      '</svg>';
   }
 
   /** Simplified head for icons: no props; brows, blush and mouth dropped when tiny. */
@@ -792,5 +828,5 @@
   }
 
   window.PushPugIconHead = iconSvg;
-  window.PushPugMascot = { svg: mascotSvg, setPose: setPose, confetti: confetti, mount: mountAll, poses: Object.keys(FACES), colors: K };
+  window.PushPugMascot = { svg: mascotSvg, braid: braidSvg, setPose: setPose, confetti: confetti, mount: mountAll, poses: Object.keys(FACES), colors: K };
 })();

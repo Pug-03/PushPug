@@ -35,6 +35,14 @@ test('every requested pose exists', () => {
   for (const p of ['sleep', 'check', 'alert', 'merge', 'success', 'conflict', 'fail', 'pass', 'welcome', 'love']) assert.ok(M.poses.includes(p), p);
 });
 
+test('the braid is drawn like Pug: only paths, both rope colours, the same drawing every time', () => {
+  const M = loadMascot().PushPugMascot;
+  const svg: string = M.braid();
+  assert.doesNotMatch(svg, /<(circle|ellipse|rect)\b|NaN|undefined/);
+  assert.ok(svg.includes(M.colors.ropeRed) && svg.includes(M.colors.ropeBlue));
+  assert.equal(M.braid(), svg, 'My Team compares the HTML to decide whether to redraw the card');
+});
+
 test('the small icon head stays simple', () => {
   const w = loadMascot();
   const tiny: string = w.PushPugIconHead(16);
